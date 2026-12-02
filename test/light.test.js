@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startServer } from './harness.js';
 
@@ -9,6 +9,17 @@ const write = async (root, path, value) => {
   await writeFile(join(root, path), JSON.stringify(value));
 };
 const now = () => new Date('2026-12-07T09:00:00');
+
+test('a Light Session starts on a clean checkout without data/', async (t) => {
+  const app = await startServer({ now, setup: async (root) => {
+    await rm(join(root, 'data'), { recursive: true });
+    await write(root, 'content/dsa/loops/topic.json', {
+      title: 'Loops', order: 1, depth: [{ id: 'why', question: 'Why loops?' }],
+    });
+  } });
+  t.after(app.close);
+  assert.equal((await app.post('/api/light')).status, 201);
+});
 
 test('a Light Session offers one old Attempt, logs light and counts immediately toward the streak', async (t) => {
   const app = await startServer({ now });

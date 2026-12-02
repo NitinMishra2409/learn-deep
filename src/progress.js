@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadContent } from './content.js';
 import { topicStatuses } from './mastery.js';
+import { LearnerError } from './learner.js';
+import { json } from './http.js';
 
 // Progress (ADR 0001): data/progress/<track-id>.json, one file per Track,
 // Checks are written by the tutor in Review; failed Fresh Attempts set skillGap:
@@ -32,12 +34,13 @@ export async function handleProgress(req, res, root) {
   const m = path.match(/^\/api\/problems\/([\w-]+)(\/|$)/);
   if (!m) return false;
   const { topics, problems } = await loadProgress(root);
-  const topic = topics[problems.get(m[1])?.topic];
-  if (topic?.status !== 'locked') return false;
-  return json(res, 403, { error: `This Problem's Topic is locked: ${topic.lockedBy.join('; ')}` });
+  assertProblemUnlocked(problems.get(m[1]), topics);
+  return false;
 }
 
-function json(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(body));
+export function assertProblemUnlocked(problem, topics) {
+  const topic = topics[problem?.topic];
+  if (topic?.status === 'locked') {
+    throw new LearnerError(403, `This Problem's Topic is locked: ${topic.lockedBy.join('; ')}`);
+  }
 }

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LearnerError, updateJson } from './learner.js';
+import { json } from './http.js';
 
 // Photos of paper work on an Attempt (mainly maths). Stored next to the
 // Attempt as data/attempts/<problem-id>/<attempt-id>-<uuid>.<ext> and listed
@@ -67,9 +68,4 @@ async function readImage(req) {
   }
   if (!size) throw new LearnerError(400, 'Photo is empty');
   return Buffer.concat(chunks);
-}
-
-function json(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(body));
 }

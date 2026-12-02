@@ -2,8 +2,9 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadContent } from './content.js';
+import { findProblem } from './content.js';
 import { LearnerError, updateJson } from './learner.js';
+import { json, readBody } from './http.js';
 
 // POST /api/problems/<id>/run with { code, input?, attemptId? }. Returns false
 // when the request is not ours. Without `input` the code runs against the
@@ -12,9 +13,10 @@ import { LearnerError, updateJson } from './learner.js';
 // the run is appended to that Attempt's `runs`:
 // { at, code, input (null unless custom), verdict, compileOutput, cases }.
 export async function handleRun(req, res, root) {
-  const m = req.method === 'POST' && req.url.match(/^\/api\/problems\/([\w-]+)\/run$/);
+  const path = new URL(req.url, 'http://localhost').pathname;
+  const m = req.method === 'POST' && path.match(/^\/api\/problems\/([\w-]+)\/run$/);
   if (!m) return false;
-  const problem = (await loadContent(join(root, 'content'))).problems.get(m[1]);
+  const problem = await findProblem(root, m[1]);
   if (!problem) throw new LearnerError(404, `No Problem "${m[1]}"`);
   const { code, input, attemptId } = await readBody(req);
   if (typeof code !== 'string') throw new LearnerError(400, '"code" must be text');
@@ -35,18 +37,7 @@ export async function handleRun(req, res, root) {
       throw err;
     }
   }
-  res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(result));
-}
-
-async function readBody(req) {
-  let text = '';
-  for await (const chunk of req) text += chunk;
-  try {
-    const body = JSON.parse(text);
-    if (body && typeof body === 'object') return body;
-  } catch {}
-  throw new LearnerError(400, 'Body must be a JSON object');
+  return json(res, 200, result);
 }
 
 // C++ runner: compiles `code` with the system clang++ into a temp dir and runs

@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { listAttempts } from './learner.js';
+import { json } from './http.js';
 
 // Tutor file edits are read on every request, including Attempts whose content was removed.
 export async function handleReview(req, res, root) {
@@ -18,6 +19,5 @@ export async function handleReview(req, res, root) {
       if (attempt.reviewed !== true) attempts.push({ problemId: folder.name, attemptId: attempt.id });
     }
   }
-  res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ count: attempts.length, attempts }));
+  return json(res, 200, { count: attempts.length, attempts });
 }

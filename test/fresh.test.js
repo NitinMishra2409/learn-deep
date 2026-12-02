@@ -46,6 +46,27 @@ test('Fresh Problems require a Mastered Topic and never repeat an attempted Prob
   assert.equal((await app.get('/api/topics/nope/fresh')).status, 404);
 });
 
+test('every Problem response hides reference solutions and all test cases', async (t) => {
+  const app = await startServer();
+  t.after(app.close);
+  await freshContent(app);
+  await write(app, 'content/dsa/loops/problems/fresh-a.json', {
+    title: 'Fresh secret', kind: 'code', statement: 'A new shape.', fresh: true,
+    solution: 'SECRET SOLUTION',
+    tests: [{ input: 'PUBLIC INPUT', expected: 'PUBLIC OUTPUT' },
+      { input: 'SECRET INPUT', expected: 'SECRET OUTPUT', hidden: true }],
+  });
+  await write(app, 'data/progress/dsa.json', { topics: { loops: passed } });
+  for (const url of [nextUrl, base, '/api/problems/right-triangle']) {
+    const response = await app.getJson(url);
+    const problem = url === nextUrl ? response.problem : response;
+    assert.ok(problem.id);
+    assert.equal(Object.hasOwn(problem, 'solution'), false, url);
+    assert.equal(Object.hasOwn(problem, 'tests'), false, url);
+    assert.doesNotMatch(JSON.stringify(response), /SECRET|PUBLIC INPUT|PUBLIC OUTPUT/);
+  }
+});
+
 test('closing a failed Fresh Attempt records its outcome and marks only its Topic as a Skill Gap', async (t) => {
   const app = await startServer();
   t.after(app.close);

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadContent } from './content.js';
+import { updateJson } from './learner.js';
+import { json, readBody } from './http.js';
 
 const KINDS = ['full', 'light'];
 
@@ -10,9 +12,10 @@ const KINDS = ['full', 'light'];
 // { id, date: 'YYYY-MM-DD' (local), track, kind: 'full' | 'light', minutes }.
 // `minutes` is null until the Session is finished.
 export async function handleSessions(req, res, root, now) {
+  const path = new URL(req.url, 'http://localhost').pathname;
   const logFile = join(root, 'data', 'sessions.json');
 
-  if (req.method === 'POST' && req.url === '/api/sessions') {
+  if (req.method === 'POST' && path === '/api/sessions') {
     const { track, kind } = await readBody(req);
     if (!KINDS.includes(kind)) return json(res, 400, { error: `kind must be one of ${KINDS.join(', ')}` });
     const { tracks } = await loadContent(join(root, 'content'));
@@ -21,7 +24,7 @@ export async function handleSessions(req, res, root, now) {
     return json(res, 201, session);
   }
 
-  const finish = req.method === 'POST' && req.url.match(/^\/api\/sessions\/([\w-]+)\/finish$/);
+  const finish = req.method === 'POST' && path.match(/^\/api\/sessions\/([\w-]+)\/finish$/);
   if (finish) {
     let found;
     await updateLog(logFile, (log) => {
@@ -34,7 +37,7 @@ export async function handleSessions(req, res, root, now) {
     return json(res, 200, found);
   }
 
-  if (req.method === 'GET' && req.url === '/api/today') {
+  if (req.method === 'GET' && path === '/api/today') {
     const today = now();
     const { tracks } = await loadContent(join(root, 'content'));
     return json(res, 200, {
@@ -88,37 +91,14 @@ export async function readLog(logFile) {
   }
 }
 
-// One write at a time, and each write is atomic (temp file + rename),
-// so a crash or two quick clicks never corrupt the log.
-let queue = Promise.resolve();
 function updateLog(logFile, change) {
-  const run = queue.then(async () => {
-    const log = await readLog(logFile);
+  return updateJson(logFile, (log) => {
     change(log);
-    const tmp = `${logFile}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify(log, null, 2) + '\n');
-    await rename(tmp, logFile);
-  });
-  queue = run.catch(() => {});
-  return run;
+    return log;
+  }, []);
 }
 
 export function localDate(date) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-async function readBody(req) {
-  let text = '';
-  for await (const chunk of req) text += chunk;
-  try {
-    return JSON.parse(text || '{}');
-  } catch {
-    return {};
-  }
-}
-
-function json(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(body));
 }
