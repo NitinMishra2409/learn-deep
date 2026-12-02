@@ -14,6 +14,7 @@
     .add { border: 1px dashed #aaa; padding: 0.5rem; border-radius: 6px; }
     #save-status { color: #666; font-size: 0.9em; }
     .error { color: #c33; }
+    .photos img { max-width: 100%; max-height: 20rem; display: block; margin: 0.5rem 0; }
     details { border: 1px solid #ccc; border-radius: 6px; padding: 0.5rem 1rem; margin: 0.5rem 0; }
   </style>
 </head>
@@ -21,6 +22,12 @@
   <p><a href="/">← Tracks</a></p>
   <main id="problem">Loading…</main>
   <section id="attempt"></section>
+  <section id="solution">
+    <h2>Reference solution</h2>
+    <p id="solution-text" class="statement" hidden></p>
+    <p id="solution-lock"></p>
+    <button id="solution-show">Show reference solution</button>
+  </section>
   <section id="past"></section>
   <script>
     const id = new URLSearchParams(location.search).get('id');
@@ -38,6 +45,7 @@
 
     // Saves run one at a time, in order, so the file always ends with the latest text.
     let attempt;
+    let maths = false; // `math` Problems: steps in plain text, a Wrong Path is a wrong step
     let saving = Promise.resolve();
     function save(fields) {
       const status = document.getElementById('save-status');
@@ -79,7 +87,7 @@
     function renderAttempt() {
       const root = document.getElementById('attempt');
       root.replaceChildren(el('h2', 'Your Attempt'), el('span', 'Saved', { id: 'save-status' }));
-      root.append(...textField('firstIdea', 'First Idea (before any hint)', attempt.firstIdea));
+      root.append(...textField('firstIdea', maths ? 'First Idea (steps in plain text, e.g. x^2 + 2x, before any hint)' : 'First Idea (before any hint)', attempt.firstIdea));
 
       root.append(el('label', 'Wrong Paths'));
       for (const w of attempt.wrongPaths) {
@@ -87,8 +95,8 @@
         item.append(el('div', w.description), el('div', `Why it fails: ${w.whyItFails}`));
       }
       const addWrong = root.appendChild(el('div', '', { className: 'add' }));
-      const desc = el('textarea', '', { placeholder: 'The approach (or wrong step / wrong command / bug)' });
-      const why = el('textarea', '', { placeholder: 'Why it fails (counter-example, wrong output, too slow) — required' });
+      const desc = el('textarea', '', { placeholder: maths ? 'The wrong step' : 'The approach (or wrong step / wrong command / bug)' });
+      const why = el('textarea', '', { placeholder: maths ? 'Why the step is wrong (e.g. try x = 1) — required' : 'Why it fails (counter-example, wrong output, too slow) — required' });
       const addWrongBtn = el('button', 'Add Wrong Path', { disabled: true });
       why.addEventListener('input', () => { addWrongBtn.disabled = !why.value.trim(); });
       addWrongBtn.addEventListener('click', async () => {
@@ -98,7 +106,7 @@
       });
       addWrong.append(desc, why, addWrongBtn);
 
-      root.append(...textField('workingApproach', 'Working approach', attempt.workingApproach));
+      root.append(...textField('workingApproach', maths ? 'Working steps' : 'Working approach', attempt.workingApproach));
 
       root.append(el('label', 'Alternative Solutions'));
       for (const s of attempt.alternativeSolutions) root.append(el('div', s.description, { className: 'item alt' }));
@@ -112,6 +120,8 @@
         renderAttempt();
       });
       addAlt.append(alt, addAltBtn);
+
+      root.append(photosBlock(attempt, true));
 
       const finish = root.appendChild(el('p')).appendChild(el('button', 'Finish Attempt'));
       finish.addEventListener('click', async () => {
@@ -142,13 +152,43 @@
         for (const w of a.wrongPaths) box.append(el('div', `${w.description}\nWhy it fails: ${w.whyItFails}`, { className: 'item' }));
         box.append(el('strong', 'Working approach'), el('p', a.workingApproach));
         for (const s of a.alternativeSolutions) box.append(el('div', s.description, { className: 'item alt' }));
+        box.append(photosBlock(a, false));
       }
+    }
+
+    // Photos of paper work on an Attempt (issue #12). `editable` adds the upload control.
+    function photosBlock(a, editable) {
+      const box = el('div', '', { className: 'photos' });
+      if (!a.photos?.length && !editable) return box;
+      box.append(el('label', 'Photos of paper work'));
+      for (const name of a.photos ?? []) {
+        const src = `${base}/attempts/${a.id}/photos/${encodeURIComponent(name)}`;
+        box.appendChild(el('a', '', { href: src, target: '_blank' })).append(el('img', '', { src, alt: name }));
+      }
+      if (!editable) return box;
+      const input = el('input', '', { type: 'file', accept: 'image/jpeg,image/png,image/heic,image/webp' });
+      const status = el('span');
+      input.addEventListener('change', async () => {
+        const file = input.files[0];
+        if (!file) return;
+        status.textContent = 'Uploading…';
+        const type = file.type || (/\.heic$/i.test(file.name) ? 'image/heic' : 'application/octet-stream');
+        const res = await fetch(`${base}/attempts/${a.id}/photos`, { method: 'POST', headers: { 'Content-Type': type }, body: file });
+        const data = await res.json();
+        if (!res.ok) return Object.assign(status, { textContent: `Not uploaded: ${data.error}`, className: 'error' });
+        await flush(); // re-render below must not drop typing still in the debounce window
+        attempt = { ...attempt, photos: data.photos };
+        renderAttempt();
+      });
+      box.append(input, status);
+      return box;
     }
 
     async function load() {
       try {
         const problem = await api('GET', '');
         document.title = `${problem.title} · learn-deep`;
+        maths = problem.kind === 'math';
         document.getElementById('problem').replaceChildren(
           el('h1', problem.title),
           el('p', `${problem.track} / ${problem.topic} · ${problem.kind}`),
@@ -163,6 +203,108 @@
       }
     }
     load();
+
+    // Solution gate: the server refuses until the First Idea and a Wrong Path exist,
+    // and its refusal says what is missing.
+    async function showSolution(reveal) {
+      const res = await fetch(`${base}/solution`);
+      const data = await res.json();
+      const text = document.getElementById('solution-text');
+      document.getElementById('solution-lock').textContent = res.ok ? '' : data.error;
+      if (res.ok && reveal) {
+        text.textContent = data.solution;
+        text.hidden = false;
+        document.getElementById('solution-show').hidden = true;
+      }
+    }
+    document.getElementById('solution-show').addEventListener('click', async () => {
+      if (timer) await flush(); // count typing not yet saved
+      await saving;
+      showSolution(true);
+    });
+    showSolution(false);
+  </script>
+  <!-- C++ runner (code Problems): editor, run on test cases or custom input. Self-contained. -->
+  <section id="code-runner" hidden>
+    <h2>Code</h2>
+    <style>
+      #code-runner textarea { font-family: ui-monospace, monospace; }
+      #cr-code { min-height: 16rem; }
+      #code-runner pre { background: #f6f6f6; padding: 0.5rem; margin: 0.25rem 0; white-space: pre-wrap; overflow-x: auto; }
+      #code-runner .pass { color: #393; } #code-runner .fail { color: #c33; }
+    </style>
+    <label for="cr-code">C++ (compiled with clang++ -std=c++17 -O2)</label>
+    <textarea id="cr-code" spellcheck="false"></textarea>
+    <p><button id="cr-run">Run test cases</button></p>
+    <label for="cr-input">Custom input</label>
+    <textarea id="cr-input" spellcheck="false"></textarea>
+    <p><button id="cr-run-custom">Run on custom input</button></p>
+    <div id="cr-result" aria-live="polite"></div>
+  </section>
+  <script>
+    (() => {
+      const problemId = new URLSearchParams(location.search).get('id');
+      const url = `/api/problems/${encodeURIComponent(problemId)}`;
+      const $ = (id) => document.getElementById(id);
+      const make = (tag, text, props) => Object.assign(document.createElement(tag), { textContent: text ?? '' }, props);
+      const LABELS = { pass: 'Pass', wrong: 'Wrong answer', 'compile-error': 'Compile error', 'runtime-error': 'Runtime error', timeout: 'Too slow (timeout)', ran: 'Ran' };
+
+      // Tab inserts spaces instead of leaving the editor; Escape then Tab still moves focus.
+      $('cr-code').addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab' || e.shiftKey) return;
+        e.preventDefault();
+        e.target.setRangeText('    ', e.target.selectionStart, e.target.selectionEnd, 'end');
+      });
+
+      async function openAttempt() {
+        const attempts = await (await fetch(`${url}/attempts`)).json();
+        return Array.isArray(attempts) ? attempts.find((a) => a.status === 'open') : undefined;
+      }
+
+      function show(run) {
+        const box = $('cr-result');
+        box.replaceChildren(make('h3', LABELS[run.verdict] ?? run.verdict, { className: run.verdict === 'pass' || run.verdict === 'ran' ? 'pass' : 'fail' }));
+        if (run.verdict === 'compile-error') box.append(make('pre', run.compileOutput));
+        run.cases.forEach((c, i) => {
+          const ok = c.verdict === 'pass' || c.verdict === 'ran';
+          const item = box.appendChild(make('details', '', { open: !ok && !c.hidden }));
+          item.append(make('summary', `Case ${i + 1}${c.hidden ? ' (hidden)' : ''}: ${LABELS[c.verdict] ?? c.verdict}`, { className: ok ? 'pass' : 'fail' }));
+          if (c.hidden) return item.append(make('p', 'Hidden case: its input is not shown.'));
+          item.append(make('strong', 'Input'), make('pre', c.input));
+          if (c.expected !== null) item.append(make('strong', 'Expected'), make('pre', c.expected));
+          item.append(make('strong', 'Your output'), make('pre', c.actual));
+          if (c.error) item.append(make('strong', 'Error'), make('pre', c.error));
+        });
+      }
+
+      async function run(custom) {
+        const buttons = [$('cr-run'), $('cr-run-custom')];
+        buttons.forEach((b) => { b.disabled = true; });
+        $('cr-result').replaceChildren(make('p', 'Compiling and running…'));
+        try {
+          const attempt = await openAttempt();
+          const body = { code: $('cr-code').value, ...(custom && { input: $('cr-input').value }), ...(attempt && { attemptId: attempt.id }) };
+          const res = await fetch(`${url}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error);
+          show(data);
+        } catch (err) {
+          $('cr-result').replaceChildren(make('p', `Run failed: ${err.message}`, { className: 'error' }));
+        } finally {
+          buttons.forEach((b) => { b.disabled = false; });
+        }
+      }
+      $('cr-run').addEventListener('click', () => run(false));
+      $('cr-run-custom').addEventListener('click', () => run(true));
+
+      (async () => {
+        const problem = await (await fetch(url)).json();
+        if (problem.kind !== 'code') return;
+        const last = (await openAttempt())?.runs?.at(-1);
+        $('cr-code').value = last?.code ?? '#include <iostream>\nusing namespace std;\n\nint main() {\n    \n}\n';
+        $('code-runner').hidden = false;
+      })();
+    })();
   </script>
   <section id="ask" aria-labelledby="ask-title">
     <h2 id="ask-title">Ask</h2>

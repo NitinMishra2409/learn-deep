@@ -2,5 +2,10 @@
   "title": "Right triangle of stars",
   "kind": "code",
   "statement": "Read n. Print a right triangle of n rows: row i has i stars.",
-  "solution": "Two nested loops: outer i from 1 to n, inner prints i stars."
+  "solution": "Two nested loops: outer i from 1 to n, inner prints i stars.",
+  "tests": [
+    { "input": "1\n", "expected": "*\n" },
+    { "input": "3\n", "expected": "*\n**\n***\n" },
+    { "input": "4\n", "expected": "*\n**\n***\n****\n", "hidden": true }
+  ]
 }
