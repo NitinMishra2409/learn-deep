@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { topicStatuses } from '../src/mastery.js';
+import { nextFreshProblem, topicStatuses } from '../src/mastery.js';
 
 // Content in the shape loadContent returns. Each Topic has a two-shape
 // Breadth Check and one Depth question.
@@ -68,4 +68,14 @@ test('a Mastered Topic flagged as a Skill Gap shows skill-gap and still unlocks 
   const s = topicStatuses(tracks, { dsa: { topics: { loops: { ...passed('loops'), skillGap: true } } } });
   assert.equal(s.loops.status, 'skill-gap');
   assert.deepEqual(s.arrays.lockedBy, ['Master "number-theory" first']);
+});
+
+test('Fresh selection requires Mastered and excludes every Problem with an Attempt', () => {
+  const problems = [{ id: 'ordinary' }, { id: 'a', fresh: true }, { id: 'b', fresh: true }];
+  for (const status of ['current', 'locked', 'skill-gap']) {
+    assert.equal(nextFreshProblem(problems, status, []), null);
+  }
+  assert.equal(nextFreshProblem(problems, 'mastered', []).id, 'a');
+  assert.equal(nextFreshProblem(problems, 'mastered', ['a']).id, 'b');
+  assert.equal(nextFreshProblem(problems, 'mastered', ['a', 'b']), null);
 });

@@ -11,6 +11,7 @@ import { handleProjectDrill } from './project-drill.js';
 import { createAsk } from './ask.js';
 import { handleRun } from './runner.js';
 import { handleProgress } from './progress.js';
+import { handleFresh } from './fresh.js';
 import { revealSolution } from './solution.js';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
@@ -31,6 +32,7 @@ export function createServer(root, { now = () => new Date(), askFetch, practiceR
         if (await handleSessions(req, res, root, now) !== false) return;
       }
       if (await handleProgress(req, res, root) !== false) return;
+      if (await handleFresh(req, res, root, readBody) !== false) return;
       if (path.includes('/photos') && await handlePhotos(req, res, dataDir) !== false) return;
       if (path.endsWith('/run') && await handleRun(req, res, root) !== false) return;
       if (await handleProjectDrill(req, res, root, { now, practiceRoot }) !== false) return;

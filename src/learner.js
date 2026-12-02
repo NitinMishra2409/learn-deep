@@ -85,11 +85,13 @@ export async function startAttempt(dataDir, problemId) {
 
 // Merges the learner-editable fields in `fields` into the Attempt. Other
 // fields in the file (added by other features or the tutor) are kept.
-export async function saveAttempt(dataDir, problemId, attemptId, fields) {
+// Feature checks run inside the same serialized update as the save.
+export async function saveAttempt(dataDir, problemId, attemptId, fields, beforeSave = () => {}) {
   const problem = checkAttemptFields(fields);
   if (problem) throw new LearnerError(400, problem);
   try {
-    return await updateJson(attemptFile(dataDir, problemId, attemptId), (attempt) => {
+    return await updateJson(attemptFile(dataDir, problemId, attemptId), async (attempt) => {
+      await beforeSave(attempt);
       const now = new Date().toISOString();
       return { ...attempt, ...fields, updatedAt: now, ...(fields.status === 'closed' && { closedAt: now }) };
     });
@@ -111,10 +113,12 @@ function checkAttemptFields(fields) {
       'Every Wrong Path needs a "description", a non-empty "whyItFails", and only valid optional "code" and "failingCase" fields'],
     alternativeSolutions: [(v) => list(v, (s) => text(s.description)), 'Every Alternative Solution needs a "description"'],
     status: [(v) => v === 'closed', '"status" can only be set to "closed"'],
+    outcome: [(v) => v === 'passed' || v === 'failed', '"outcome" must be "passed" or "failed"'],
   };
   for (const [name, value] of Object.entries(fields)) {
     if (!rules[name]) return `"${name}" cannot be changed here`;
     if (!rules[name][0](value)) return rules[name][1];
   }
+  if ('outcome' in fields && fields.status !== 'closed') return 'Set "outcome" only when closing an Attempt';
   return null;
 }

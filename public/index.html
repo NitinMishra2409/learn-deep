@@ -97,6 +97,45 @@
   </section>
   <div id="errors"></div>
   <div id="tracks" class="tracks">Loading…</div>
+  <section id="fresh-problems">
+    <h2>Skill Gaps</h2>
+    <ul id="skill-gaps-list"><li>Loading…</li></ul>
+    <h2>Fresh Problems</h2>
+    <ul id="fresh-problems-list"><li>Loading…</li></ul>
+    <script>
+      (async () => {
+        const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text ?? '' });
+        const gaps = document.getElementById('skill-gaps-list');
+        const fresh = document.getElementById('fresh-problems-list');
+        async function get(path) {
+          const res = await fetch(path);
+          if (!res.ok) throw new Error('Could not read Fresh Problems or Skill Gaps.');
+          return res.json();
+        }
+        try {
+          const [{ tracks }, { topics }] = await Promise.all([get('/api/tracks'), get('/api/progress')]);
+          gaps.replaceChildren();
+          fresh.replaceChildren();
+          for (const track of tracks) {
+            for (const topic of track.topics) {
+              if (topics[topic.id].status === 'skill-gap') gaps.append(el('li', `${track.title} / ${topic.title}`));
+              if (topics[topic.id].status !== 'mastered') continue;
+              const { problem } = await get(`/api/topics/${encodeURIComponent(topic.id)}/fresh`);
+              if (!problem) continue;
+              const link = el('a', `${track.title} / ${topic.title}: ${problem.title}`);
+              link.href = `/problem?id=${encodeURIComponent(problem.id)}`;
+              fresh.appendChild(el('li')).append(link);
+            }
+          }
+          if (!gaps.children.length) gaps.append(el('li', 'No Skill Gaps.'));
+          if (!fresh.children.length) fresh.append(el('li', 'No Fresh Problems available on Mastered Topics.'));
+        } catch (err) {
+          gaps.replaceChildren(el('li', err.message));
+          fresh.replaceChildren(el('li', err.message));
+        }
+      })();
+    </script>
+  </section>
   <section id="mastery">
     <h2>Topic status</h2>
     <style>
