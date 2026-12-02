@@ -306,5 +306,78 @@
       })();
     })();
   </script>
+  <section id="ask" aria-labelledby="ask-title">
+    <h2 id="ask-title">Ask</h2>
+    <p>Hints and guiding questions while an Attempt is open; full answers otherwise.</p>
+    <p id="ask-status" role="status">Checking Ask…</p>
+    <div id="ask-history" role="log" aria-label="Ask history" style="white-space: pre-wrap"></div>
+    <form id="ask-form">
+      <label for="ask-question">Your question</label>
+      <textarea id="ask-question" maxlength="8000" required disabled></textarea>
+      <button id="ask-send" disabled>Ask</button>
+    </form>
+  </section>
+  <script>
+    // Self-contained Ask panel; Attempt state is always checked by the server.
+    (() => {
+      const problemId = new URLSearchParams(location.search).get('id');
+      const form = document.getElementById('ask-form');
+      const question = document.getElementById('ask-question');
+      const send = document.getElementById('ask-send');
+      const status = document.getElementById('ask-status');
+      const history = document.getElementById('ask-history');
+      let enabled = false;
+
+      function showExchange(exchange) {
+        const item = document.createElement('p');
+        const mode = exchange.attemptOpen ? 'Hint' : 'Answer';
+        item.textContent = `You: ${exchange.question}\n${mode}: ${exchange.answer}`;
+        history.append(item);
+      }
+
+      async function askApi(path, body) {
+        const res = await fetch(path, body === undefined ? {} : {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || 'Ask is unavailable.');
+        return result;
+      }
+
+      function availability(on) {
+        enabled = on;
+        question.disabled = send.disabled = !on;
+        status.textContent = on ? 'Ask is on.' : 'Ask is off. Add a provider key to .env and restart the server.';
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!enabled || send.disabled || !question.value.trim()) return;
+        question.disabled = send.disabled = true;
+        status.textContent = 'Thinking…';
+        try {
+          const attempts = await askApi(`/api/problems/${encodeURIComponent(problemId)}/attempts`);
+          const open = attempts.find((a) => a.status === 'open');
+          const result = await askApi('/api/ask', { question: question.value, problemId, attemptId: open?.id });
+          availability(result.enabled);
+          if (result.enabled) {
+            showExchange(result.exchange);
+            question.value = '';
+            question.focus();
+            status.textContent = 'Saved.';
+          }
+        } catch (err) {
+          status.textContent = err.message;
+        } finally {
+          question.disabled = send.disabled = !enabled;
+        }
+      });
+
+      askApi(`/api/ask?problemId=${encodeURIComponent(problemId)}`).then((result) => {
+        result.exchanges.forEach(showExchange);
+        availability(result.enabled);
+      }).catch(() => { status.textContent = 'Ask is unavailable. Reload to try again.'; });
+    })();
+  </script>
 </body>
 </html>
