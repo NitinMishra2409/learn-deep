@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { loadContent } from './content.js';
 import { LearnerError, listAttempts, saveAttempt, startAttempt } from './learner.js';
 import { handleSessions } from './sessions.js';
+import { revealSolution } from './solution.js';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
@@ -30,6 +31,7 @@ export function createServer(root, { now = () => new Date() } = {}) {
         const { solution, ...visible } = problem; // the reference solution is never served here
         return json(res, 200, visible);
       }
+      if (req.method === 'GET' && (m = path.match(/^\/api\/problems\/([\w-]+)\/solution$/))) return json(res, 200, await revealSolution(root, m[1]));
       if ((m = path.match(/^\/api\/problems\/([\w-]+)\/attempts(?:\/([\w-]+))?$/))) {
         const [, problemId, attemptId] = m;
         if (!(await findProblem(contentDir, problemId))) return json(res, 404, { error: `No Problem "${problemId}"` });
