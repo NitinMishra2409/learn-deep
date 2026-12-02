@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LearnerError, listAttempts, writeJsonAtomic } from './learner.js';
-import { loadContent } from './content.js';
+import { assertProblemUnlocked, loadProgress } from './progress.js';
+import { solutionMissing } from './solution.js';
+import { json, readBody } from './http.js';
 
 // Ignore inherited keys: Ask credentials come only from this root's .env.
 function configuration(root) {
@@ -50,8 +52,7 @@ export function createAsk(root, { now, askFetch = fetch }) {
     }
     if (req.method !== 'POST') return json(res, 405, { error: 'Use GET or POST for Ask' });
     if (!enabled) return json(res, 200, { enabled: false });
-    const body = await readBody(req);
-    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new LearnerError(400, 'Send a JSON object');
+    const body = await readBody(req, { limit: 32768 });
     const { question, problemId = null, attemptId = null } = body;
     if (typeof question !== 'string' || !question.trim() || question.length > 8000) {
       throw new LearnerError(400, 'Question must be 1–8000 characters of text');
@@ -63,18 +64,24 @@ export function createAsk(root, { now, askFetch = fetch }) {
     let problem;
     let attempts = [];
     if (problemId !== null) {
-      problem = (await loadContent(join(root, 'content'))).problems.get(problemId);
+      const { topics, problems } = await loadProgress(root);
+      problem = problems.get(problemId);
       if (!problem) throw new LearnerError(404, 'No such Problem');
+      assertProblemUnlocked(problem, topics);
       attempts = await listAttempts(join(root, 'data'), problemId);
     }
     if (attemptId !== null && !attempts.some((a) => a.id === attemptId)) {
       throw new LearnerError(404, 'No such Attempt on this Problem');
     }
     const openAttempt = attempts.find((a) => a.status === 'open');
+    if (openAttempt && !openAttempt.firstIdea?.trim()) {
+      throw new LearnerError(403, 'Write your First Idea first');
+    }
     const attemptOpen = Boolean(openAttempt);
+    const hintOnly = attemptOpen || (problem && solutionMissing(attempts).length > 0);
     const activeId = openAttempt?.id ?? attemptId;
     const system = 'You are a helpful learning tutor.'
-      + (attemptOpen ? ' An Attempt is open: give hints and guiding questions only; never provide solutions or code.' : ' You may give full answers, solutions and code.')
+      + (hintOnly ? ' Give hints and guiding questions only; never provide solutions or code.' : ' You may give full answers, solutions and code.')
       + (problem ? `\nProblem: ${problem.title}\n${problem.statement}` : '');
     const previous = (await history(problemId)).filter((e) => e.attemptId === activeId && e.attemptOpen === attemptOpen);
     const messages = [
@@ -112,24 +119,4 @@ export function createAsk(root, { now, askFetch = fetch }) {
     await writeJsonAtomic(join(logDir, `${randomUUID()}.json`), exchange);
     return json(res, 200, { enabled: true, exchange });
   };
-}
-
-async function readBody(req) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > 32768) throw new LearnerError(413, 'Ask request is too large');
-    chunks.push(chunk);
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  } catch {
-    throw new LearnerError(400, 'Body must be JSON');
-  }
-}
-
-function json(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(body));
 }

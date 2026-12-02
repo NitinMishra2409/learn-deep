@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { loadContent } from './content.js';
+import { findProblem } from './content.js';
 import { LearnerError, listAttempts } from './learner.js';
 
 // Solution gate: what the learner still has to write before the reference
@@ -19,7 +19,7 @@ export function solutionMissing(attempts) {
 
 // GET /api/problems/<id>/solution -> { solution }, or 403 saying what is missing.
 export async function revealSolution(root, problemId) {
-  const problem = (await loadContent(join(root, 'content'))).problems.get(problemId);
+  const problem = await findProblem(root, problemId);
   if (!problem) throw new LearnerError(404, `No Problem "${problemId}"`);
   if (!problem.solution) throw new LearnerError(404, 'This Problem has no reference solution');
   const missing = solutionMissing(await listAttempts(join(root, 'data'), problemId));

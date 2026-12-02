@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startServer } from './harness.js';
 
@@ -17,15 +17,21 @@ test('a Session is started, finished and logged to the session file', async (t) 
   const app = await startServer({ now });
   t.after(app.close);
 
-  const started = await app.post('/api/sessions', { track: 'dsa', kind: 'full' });
+  const started = await app.post('/api/sessions?x=1', { track: 'dsa', kind: 'full' });
   assert.equal(started.status, 201);
   const { id } = await started.json();
 
   now.set('2026-12-07T09:25:00');
-  assert.equal((await app.post(`/api/sessions/${id}/finish`)).status, 200);
+  assert.equal((await app.post(`/api/sessions/${id}/finish?x=1`)).status, 200);
 
   const log = JSON.parse(await readFile(join(app.root, 'data/sessions.json'), 'utf8'));
   assert.deepEqual(log, [{ id, date: '2026-12-07', track: 'dsa', kind: 'full', minutes: 25 }]);
+});
+
+test('a Session starts on a clean checkout without data/', async (t) => {
+  const app = await startServer({ setup: (root) => rm(join(root, 'data'), { recursive: true }) });
+  t.after(app.close);
+  assert.equal((await app.post('/api/sessions', { track: 'dsa', kind: 'full' })).status, 201);
 });
 
 test('a Track that does not exist, or an unknown kind, is refused', async (t) => {

@@ -74,6 +74,15 @@ export async function loadContent(contentDir) {
 
 export const PROBLEM_KINDS = ['code', 'project', 'drill', 'math'];
 
+export async function findProblem(root, id) {
+  return (await loadContent(join(root, 'content'))).problems.get(id);
+}
+
+export function learnerVisibleProblem(problem) {
+  const { solution, tests, ...visible } = problem;
+  return visible;
+}
+
 async function readJson(contentDir, file, report) {
   let text;
   try {

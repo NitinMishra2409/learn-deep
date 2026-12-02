@@ -134,7 +134,9 @@ Work from Progress and Review findings; preserve earlier content and history.
    at real Problem ids. Use stable `depth[].id` values and questions requiring
    explanations, boundary cases or counter-examples. Do not change passed
    Check definitions merely to add Fresh Problems.
-2. Write each Problem with a clear statement and reference `solution` text:
+2. Write each Problem with a clear statement and reference `solution` text.
+   Each new Problem may include an optional `"batch": "<YYYY-Www>"` field naming
+   the week it was written for. The app ignores it; it is for the tutor's records.
 
    | Kind | Authoring rules |
    | --- | --- |

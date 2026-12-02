@@ -2,6 +2,8 @@ import { join } from 'node:path';
 import { LearnerError, listAttempts, saveAttempt, startAttempt, updateJson } from './learner.js';
 import { nextFreshProblem } from './mastery.js';
 import { loadProgress } from './progress.js';
+import { learnerVisibleProblem } from './content.js';
+import { json, readBody } from './http.js';
 
 const starting = new Set();
 
@@ -9,7 +11,7 @@ const starting = new Set();
 // GET /api/topics/<topic>/fresh -> { problem } (null when none).
 // GET /api/problems/<problem>/attempts/<attempt>/wrong-paths -> { wrongPaths }.
 // Fresh Attempt PATCH requires outcome: passed|failed when closing.
-export async function handleFresh(req, res, root, readBody) {
+export async function handleFresh(req, res, root) {
   const path = new URL(req.url, 'http://localhost').pathname;
   const topicRoute = path.match(/^\/api\/topics\/([\w-]+)\/fresh$/);
   const problemRoute = path.match(/^\/api\/problems\/([\w-]+)(\/.*)?$/);
@@ -27,8 +29,7 @@ export async function handleFresh(req, res, root, readBody) {
     }
     const problem = nextFreshProblem(candidates, topics[topicId].status, attemptedIds);
     if (!problem) return json(res, 200, { problem: null });
-    const { solution, ...visible } = problem;
-    return json(res, 200, { problem: visible });
+    return json(res, 200, { problem: learnerVisibleProblem(problem) });
   }
 
   const problem = problems.get(problemRoute?.[1]);
@@ -100,9 +101,4 @@ export async function handleFresh(req, res, root, readBody) {
     return json(res, 200, saved);
   }
   return false;
-}
-
-function json(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(body));
 }

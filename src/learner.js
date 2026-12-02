@@ -23,10 +23,18 @@ export async function writeJsonAtomic(file, data) {
 // Read-modify-write of one JSON file. Calls for the same file run one at a
 // time, so two quick saves (or a save racing another feature's write) never
 // lose each other's changes. `change` gets the current data and returns the new.
+// `initialValue`, when supplied, is used only if the file is missing.
 const queues = new Map();
-export function updateJson(file, change) {
+export function updateJson(file, change, initialValue) {
   const run = (queues.get(file) ?? Promise.resolve()).then(async () => {
-    const next = await change(JSON.parse(await readFile(file, 'utf8')));
+    let current;
+    try {
+      current = JSON.parse(await readFile(file, 'utf8'));
+    } catch (err) {
+      if (err.code !== 'ENOENT' || initialValue === undefined) throw err;
+      current = initialValue;
+    }
+    const next = await change(current);
     await writeJsonAtomic(file, next);
     return next;
   });

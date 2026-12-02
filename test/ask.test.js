@@ -50,7 +50,7 @@ test('Ask calls Sarvam on the server and saves each exchange for reopening', asy
   assert.equal((await app.get('/.env')).status, 404);
 });
 
-test('an open Attempt gets hints only using server state, then free answers after it closes', async (t) => {
+test('an open Attempt gets hints only using server state, then full answers after it closes with the solution unlocked', async (t) => {
   const prompts = [];
   const app = await startServer({
     ...withKey(),
@@ -61,6 +61,7 @@ test('an open Attempt gets hints only using server state, then free answers afte
   });
   t.after(app.close);
   const attempt = await (await app.post('/api/problems/right-triangle/attempts')).json();
+  await app.request('PATCH', `/api/problems/right-triangle/attempts/${attempt.id}`, { firstIdea: 'Use a loop for each row.' });
   for (const attemptId of [attempt.id, undefined]) {
     const res = await app.post('/api/ask', {
       question: 'Give me the code.', problemId: 'right-triangle', attemptId, attemptOpen: false,
@@ -74,7 +75,9 @@ test('an open Attempt gets hints only using server state, then free answers afte
     assert.match(prompts.at(-1)[0].content, /right triangle of n rows/);
     assert.doesNotMatch(JSON.stringify(prompts.at(-1)), /Two nested loops/);
   }
-  await app.request('PATCH', `/api/problems/right-triangle/attempts/${attempt.id}`, { status: 'closed' });
+  await app.request('PATCH', `/api/problems/right-triangle/attempts/${attempt.id}`, {
+    status: 'closed', wrongPaths: [{ description: 'Print a square', whyItFails: 'Rows must grow' }],
+  });
   const res = await app.post('/api/ask', {
     question: 'Explain the solution.', problemId: 'right-triangle', attemptId: attempt.id, attemptOpen: true,
   });
@@ -153,8 +156,15 @@ test('Ask follows the conversation within an Attempt without reusing earlier ful
     },
   });
   t.after(app.close);
+  const old = await (await app.post('/api/problems/right-triangle/attempts')).json();
+  await app.request('PATCH', `/api/problems/right-triangle/attempts/${old.id}`, {
+    firstIdea: 'Use a loop for each row.', status: 'closed',
+    wrongPaths: [{ description: 'Print a square', whyItFails: 'Rows must grow' }],
+  });
   await app.post('/api/ask', { question: 'Full answer please', problemId: 'right-triangle' });
-  await app.post('/api/problems/right-triangle/attempts');
+  assert.match(prompts.at(-1)[0].content, /full answers, solutions and code/);
+  const attempt = await (await app.post('/api/problems/right-triangle/attempts')).json();
+  await app.request('PATCH', `/api/problems/right-triangle/attempts/${attempt.id}`, { firstIdea: 'Use a loop for each row.' });
   await app.post('/api/ask', { question: 'First hint?', problemId: 'right-triangle' });
   assert.equal(prompts.at(-1).length, 2);
   await app.post('/api/ask', { question: 'What next?', problemId: 'right-triangle' });

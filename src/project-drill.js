@@ -3,8 +3,9 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { loadContent } from './content.js';
+import { findProblem } from './content.js';
 import { LearnerError, updateJson } from './learner.js';
+import { json, readBody } from './http.js';
 
 const execFileAsync = promisify(execFile);
 const giteaReadmeFile = fileURLToPath(new URL('../gitea/README.md', import.meta.url));
@@ -60,10 +61,6 @@ export async function handleProjectDrill(req, res, root, { now = () => new Date(
   }
 
   return false;
-}
-
-async function findProblem(root, id) {
-  return (await loadContent(join(root, 'content'))).problems.get(id);
 }
 
 function validateGitHubRepoUrl(value) {
@@ -147,19 +144,4 @@ async function mkdirUnique(baseDir, prefix) {
       if (err.code !== 'EEXIST') throw err;
     }
   }
-}
-
-async function readBody(req) {
-  let text = '';
-  for await (const chunk of req) text += chunk;
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new LearnerError(400, 'Body must be JSON');
-  }
-}
-
-function json(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(body));
 }

@@ -3,11 +3,13 @@ import { join } from 'node:path';
 import { loadProgress } from './progress.js';
 import { listAttempts, LearnerError, writeJsonAtomic } from './learner.js';
 import { localDate, startSession } from './sessions.js';
+import { json, readBody } from './http.js';
 
 // One file per answer for the tutor to judge in Review. This never writes Progress.
 // data/depth-answers/<id>.json: { id, track, topicId, questionId, question, answer, createdAt }.
 export async function handleLight(req, res, root, now) {
-  if (req.method !== 'POST' || !['/api/light', '/api/light/answers'].includes(req.url)) return false;
+  const path = new URL(req.url, 'http://localhost').pathname;
+  if (req.method !== 'POST' || !['/api/light', '/api/light/answers'].includes(path)) return false;
   const { topics, problems, tracks, progress } = await loadProgress(root);
   const depthTasks = tracks.flatMap((track) => track.topics.flatMap((topic) => {
     if (!['current', 'mastered', 'skill-gap'].includes(topics[topic.id].status)) return [];
@@ -17,7 +19,7 @@ export async function handleLight(req, res, root, now) {
     }));
   }));
 
-  if (req.url === '/api/light/answers') {
+  if (path === '/api/light/answers') {
     const fields = await readBody(req);
     if (!fields || typeof fields !== 'object' || Array.isArray(fields)
       || Object.keys(fields).some((key) => !['topicId', 'questionId', 'answer'].includes(key))
@@ -49,19 +51,4 @@ export async function handleLight(req, res, root, now) {
   if (!task) throw new LearnerError(409, 'No small task available for a Light Session yet');
   const session = await startSession(root, task.track, 'light', now);
   return json(res, 201, { task, session });
-}
-
-async function readBody(req) {
-  let text = '';
-  for await (const chunk of req) text += chunk;
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new LearnerError(400, 'Body must be JSON');
-  }
-}
-
-function json(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(body));
 }
