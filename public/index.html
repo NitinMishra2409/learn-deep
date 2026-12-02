@@ -23,6 +23,78 @@
     <p id="session-timer" class="timer" aria-live="polite" hidden></p>
     <button id="session-finish" type="button" hidden>Finish Session</button>
   </section>
+  <section id="light" class="session">
+    <h2>Light Session</h2>
+    <p>Low energy? Spend 10–15 minutes on one Wrong Path or one Depth question.</p>
+    <button id="light-start" type="button">Start Light Session</button>
+    <div id="light-task"></div>
+    <p id="light-status" role="status"></p>
+    <script>
+      (() => {
+        const button = document.getElementById('light-start');
+        const status = document.getElementById('light-status');
+        button.onclick = async () => {
+          button.disabled = true;
+          try {
+            const res = await fetch('/api/light', { method: 'POST' });
+            const result = await res.json();
+            if (!res.ok) throw new Error(result.error);
+            const root = document.getElementById('light-task');
+            if (result.task.kind === 'wrong-path') {
+              const link = document.createElement('a');
+              link.textContent = 'Write one Wrong Path for this old Attempt';
+              link.href = result.task.href;
+              root.replaceChildren(link);
+            } else {
+              const label = Object.assign(document.createElement('label'), {
+                textContent: result.task.question, htmlFor: 'light-answer',
+              });
+              const answer = Object.assign(document.createElement('textarea'), { id: 'light-answer', required: true });
+              const save = Object.assign(document.createElement('button'), { textContent: 'Save answer for Review' });
+              const form = document.createElement('form');
+              form.append(label, document.createElement('br'), answer, document.createElement('br'), save);
+              form.onsubmit = async (event) => {
+                event.preventDefault();
+                save.disabled = true;
+                try {
+                  const res = await fetch('/api/light/answers', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ topicId: result.task.topicId, questionId: result.task.questionId, answer: answer.value }),
+                  });
+                  if (!res.ok) throw new Error((await res.json()).error);
+                  status.textContent = 'Answer saved for the tutor to judge in Review.';
+                  answer.readOnly = true;
+                } catch (err) {
+                  status.textContent = err.message;
+                  save.disabled = false;
+                }
+              };
+              root.replaceChildren(form);
+            }
+            const finish = Object.assign(document.createElement('button'), { textContent: 'Finish Light Session', type: 'button' });
+            finish.onclick = async () => {
+              finish.disabled = true;
+              try {
+                const res = await fetch(`/api/sessions/${result.session.id}/finish`, { method: 'POST' });
+                if (!res.ok) throw new Error((await res.json()).error);
+                status.textContent = 'Light Session finished. Today counts toward your streak.';
+              } catch (err) {
+                status.textContent = err.message;
+                finish.disabled = false;
+              }
+            };
+            root.append(finish);
+            status.textContent = 'Light Session started. Today counts toward your streak.';
+            const today = await fetch('/api/today').then((r) => r.json());
+            document.getElementById('streak').textContent = `Streak: ${today.streak} day${today.streak === 1 ? '' : 's'}`;
+          } catch (err) {
+            status.textContent = err.message;
+            button.disabled = false;
+          }
+        };
+      })();
+    </script>
+  </section>
   <div id="errors"></div>
   <div id="tracks" class="tracks">Loading…</div>
   <section id="fresh-problems">

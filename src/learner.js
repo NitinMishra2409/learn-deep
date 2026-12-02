@@ -1,6 +1,7 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
+import { validWrongPath } from './wrong-paths.js';
 
 // Learner store (ADR 0001): learner data lives as plain JSON files under data/.
 // Attempts: data/attempts/<problem-id>/<attempt-id>.json, one file per Attempt.
@@ -108,8 +109,8 @@ function checkAttemptFields(fields) {
   const rules = {
     firstIdea: [text, '"firstIdea" must be text'],
     workingApproach: [text, '"workingApproach" must be text'],
-    wrongPaths: [(v) => list(v, (w) => text(w.description) && text(w.whyItFails) && w.whyItFails.trim() !== ''),
-      'Every Wrong Path needs a "description" and a non-empty "whyItFails"'],
+    wrongPaths: [(v) => list(v, validWrongPath),
+      'Every Wrong Path needs a "description", a non-empty "whyItFails", and only valid optional "code" and "failingCase" fields'],
     alternativeSolutions: [(v) => list(v, (s) => text(s.description)), 'Every Alternative Solution needs a "description"'],
     status: [(v) => v === 'closed', '"status" can only be set to "closed"'],
     outcome: [(v) => v === 'passed' || v === 'failed', '"outcome" must be "passed" or "failed"'],

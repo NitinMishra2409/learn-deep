@@ -17,8 +17,7 @@ export async function handleSessions(req, res, root, now) {
     if (!KINDS.includes(kind)) return json(res, 400, { error: `kind must be one of ${KINDS.join(', ')}` });
     const { tracks } = await loadContent(join(root, 'content'));
     if (!tracks.some((t) => t.id === track)) return json(res, 400, { error: `unknown Track "${track}"` });
-    const session = { id: randomUUID(), date: localDate(now()), track, kind, minutes: null, startedAt: now().toISOString() };
-    await updateLog(logFile, (log) => log.push(session));
+    const session = await startSession(root, track, kind, now);
     return json(res, 201, session);
   }
 
@@ -48,6 +47,13 @@ export async function handleSessions(req, res, root, now) {
   return false;
 }
 
+export async function startSession(root, track, kind, now) {
+  const started = now();
+  const session = { id: randomUUID(), date: localDate(started), track, kind, minutes: null, startedAt: started.toISOString() };
+  await updateLog(join(root, 'data', 'sessions.json'), (log) => log.push(session));
+  return session;
+}
+
 // Weekly rhythm from Track weights. Tracks with weight > 0, heaviest first
 // (ties by id), each take `weight` days in a row starting Monday; the cycle
 // repeats if the weights don't add up to 7. Weight-0 Tracks share the days
@@ -62,10 +68,10 @@ function suggest(tracks, today) {
   return [id, ...sharing];
 }
 
-// "Never zero": days in a row with at least one finished Session of any kind.
+// "Never zero": days with a finished Session or a started Light Session.
 // Today without a Session yet doesn't break it; the day isn't over.
 function streak(log, today) {
-  const days = new Set(log.filter((s) => s.minutes !== null).map((s) => s.date));
+  const days = new Set(log.filter((s) => s.kind === 'light' || s.minutes !== null).map((s) => s.date));
   const day = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   if (!days.has(localDate(day))) day.setDate(day.getDate() - 1);
   let count = 0;

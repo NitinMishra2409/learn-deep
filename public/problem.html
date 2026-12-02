@@ -16,11 +16,15 @@
     .error { color: #c33; }
     .photos img { max-width: 100%; max-height: 20rem; display: block; margin: 0.5rem 0; }
     details { border: 1px solid #ccc; border-radius: 6px; padding: 0.5rem 1rem; margin: 0.5rem 0; }
+    .kind-box { border: 1px solid #ddd; border-radius: 6px; padding: 0.75rem 1rem; margin: 1rem 0; background: #fafafa; }
+    .kind-box input[type="url"] { width: 100%; box-sizing: border-box; font: inherit; padding: 0.35rem 0.5rem; margin: 0.25rem 0 0.5rem; }
+    .kind-box code { background: #eee; padding: 0.15rem 0.35rem; border-radius: 4px; word-break: break-all; }
   </style>
 </head>
 <body>
   <p><a href="/">← Tracks</a></p>
   <main id="problem">Loading…</main>
+  <section id="practice"></section>
   <section id="attempt"></section>
   <section id="fresh-attempt" hidden></section>
   <section id="solution">
@@ -28,6 +32,55 @@
     <p id="solution-text" class="statement" hidden></p>
     <p id="solution-lock"></p>
     <button id="solution-show">Show reference solution</button>
+  </section>
+  <section id="light-wrong-path" hidden>
+    <h2>Light Session: one Wrong Path</h2>
+    <p>Add one Wrong Path to your old Attempt. Include why it fails.</p>
+    <form id="light-wrong-form">
+      <label for="light-description">Wrong Path</label>
+      <textarea id="light-description" required></textarea>
+      <label for="light-why">Why it fails</label>
+      <textarea id="light-why" required></textarea>
+      <button>Save Wrong Path</button>
+    </form>
+    <p id="light-wrong-status" role="status"></p>
+    <script>
+      (() => {
+        const params = new URLSearchParams(location.search);
+        const attemptId = params.get('lightAttempt');
+        if (!attemptId) return;
+        const base = `/api/problems/${encodeURIComponent(params.get('id'))}/attempts`;
+        document.getElementById('light-wrong-path').hidden = false;
+        document.getElementById('attempt').hidden = true;
+        const form = document.getElementById('light-wrong-form');
+        form.onsubmit = async (event) => {
+          event.preventDefault();
+          const button = form.querySelector('button');
+          const status = document.getElementById('light-wrong-status');
+          button.disabled = true;
+          try {
+            const res = await fetch(base);
+            const attempts = await res.json();
+            if (!res.ok) throw new Error(attempts.error);
+            const attempt = attempts.find((a) => a.id === attemptId);
+            if (!attempt) throw new Error('Old Attempt no longer exists');
+            const saved = await fetch(`${base}/${encodeURIComponent(attemptId)}`, {
+              method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ wrongPaths: [...attempt.wrongPaths, {
+                description: document.getElementById('light-description').value,
+                whyItFails: document.getElementById('light-why').value,
+              }] }),
+            });
+            if (!saved.ok) throw new Error((await saved.json()).error);
+            status.textContent = 'Wrong Path saved. Your Light Session is enough for today.';
+            form.hidden = true;
+          } catch (err) {
+            status.textContent = err.message;
+            button.disabled = false;
+          }
+        };
+      })();
+    </script>
   </section>
   <section id="past"></section>
   <script>
@@ -45,6 +98,7 @@
     }
 
     // Saves run one at a time, in order, so the file always ends with the latest text.
+    let currentProblem;
     let attempt;
     let fresh = false;
     let maths = false; // `math` Problems: steps in plain text, a Wrong Path is a wrong step
@@ -56,9 +110,11 @@
       saving = saving.then(() => api('PATCH', `/attempts/${attempt.id}`, fields)).then((saved) => {
         attempt = saved;
         status.textContent = 'Saved';
+        return true;
       }, (err) => {
         status.textContent = `Not saved: ${err.message}`;
         status.className = 'error';
+        return false;
       });
       return saving;
     }
@@ -86,27 +142,139 @@
       return [label, box];
     }
 
-    function renderAttempt() {
+    // --- Project & drill Problem helpers ---
+    function wrongPathLabels() {
+      if (currentProblem?.kind === 'project') {
+        return { desc: 'What I assumed', why: 'Why it broke', labeled: true };
+      }
+      if (currentProblem?.kind === 'drill') {
+        return { desc: 'Command I ran', why: 'Why it was wrong', labeled: true };
+      }
+      if (maths) {
+        return { desc: 'The wrong step', why: 'Why it fails', whyPlaceholder: 'Why the step is wrong (e.g. try x = 1) — required', labeled: false };
+      }
+      return {
+        desc: 'The approach (or wrong step / wrong command / bug)',
+        why: 'Why it fails',
+        whyPlaceholder: 'Why it fails (counter-example, wrong output, too slow) — required',
+        labeled: false,
+      };
+    }
+
+    function safeGitHubLink(url) {
+      if (typeof url !== 'string' || !/^https:\/\/github\.com\//.test(url)) return null;
+      return el('a', url, { href: url, target: '_blank', rel: 'noopener noreferrer' });
+    }
+
+    function renderProjectRepo(container, a, editable) {
+      if (currentProblem?.kind !== 'project') return;
+      if (!editable) {
+        const link = safeGitHubLink(a.repoUrl);
+        if (link) {
+          const p = el('p');
+          p.append(link);
+          container.append(el('strong', 'GitHub repo'), p);
+        }
+        return;
+      }
+      const box = container.appendChild(el('div', '', { className: 'kind-box' }));
+      box.append(el('label', 'Public GitHub repo', { htmlFor: 'repoUrl' }));
+      const linkLine = box.appendChild(el('p'));
+      const renderLink = (url) => {
+        const link = safeGitHubLink(url);
+        if (link) linkLine.replaceChildren('Linked repo: ', link);
+        else linkLine.replaceChildren();
+      };
+      renderLink(a.repoUrl);
+      const input = el('input', '', {
+        id: 'repoUrl', type: 'url', value: a.repoUrl ?? '', placeholder: 'https://github.com/owner/repo',
+      });
+      const btn = el('button', 'Save repo link', { type: 'button' });
+      const msg = el('span', '');
+      btn.addEventListener('click', async () => {
+        msg.textContent = ' Saving…';
+        msg.className = '';
+        try {
+          attempt = await api('PUT', `/attempts/${attempt.id}/repo`, { repoUrl: input.value.trim() });
+          input.value = attempt.repoUrl ?? '';
+          renderLink(attempt.repoUrl);
+          msg.textContent = ' Saved';
+        } catch (err) {
+          msg.textContent = ` ${err.message}`;
+          msg.className = 'error';
+        }
+      });
+      box.append(input, btn, msg);
+    }
+
+    function renderDrillPractice(problem) {
+      const root = document.getElementById('practice');
+      root.replaceChildren();
+      if (problem.kind !== 'drill') return;
+      const box = root.appendChild(el('div', '', { className: 'kind-box' }));
+      box.append(el('h2', 'Practice folder'));
+      const btn = el('button', 'Create fresh practice folder', { type: 'button' });
+      const out = el('div');
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        out.replaceChildren(el('p', 'Creating practice folder…'));
+        try {
+          const created = await api('POST', '/practice');
+          const p = el('p');
+          p.append('Folder ready: ', el('code', created.path));
+          const cd = el('p');
+          cd.append('Run: ', el('code', `cd "${created.path}"`));
+          const items = [p, cd];
+          if (created.gitInit) items.push(el('p', 'Initialized as a fresh git repository.'));
+          out.replaceChildren(...items);
+        } catch (err) {
+          out.replaceChildren(el('p', err.message, { className: 'error' }));
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      const note = el('p');
+      note.append(
+        'Need a remote, pull requests or collaboration? See ',
+        el('a', 'gitea/README.md', { href: '/gitea/README.md', target: '_blank', rel: 'noopener noreferrer' }),
+        ' for the local Gitea setup.',
+      );
+      box.append(btn, out, note);
+    }
+
+    function renderAttempt(draft) {
       const root = document.getElementById('attempt');
+      const labels = wrongPathLabels();
       root.replaceChildren(el('h2', 'Your Attempt'), el('span', 'Saved', { id: 'save-status' }));
+      renderProjectRepo(root, attempt, true);
       root.append(...textField('firstIdea', maths ? 'First Idea (steps in plain text, e.g. x^2 + 2x, before any hint)' : 'First Idea (before any hint)', attempt.firstIdea));
 
       root.append(el('label', 'Wrong Paths'));
       for (const w of attempt.wrongPaths) {
         const item = root.appendChild(el('div', '', { className: 'item' }));
-        item.append(el('div', w.description), el('div', `Why it fails: ${w.whyItFails}`));
+        item.append(
+          el('div', labels.labeled ? `${labels.desc}: ${w.description}` : w.description),
+          el('div', `${labels.why}: ${w.whyItFails}`),
+        );
+        item.append(...wrongPathEvidence(w));
       }
       const addWrong = root.appendChild(el('div', '', { className: 'add' }));
-      const desc = el('textarea', '', { placeholder: maths ? 'The wrong step' : 'The approach (or wrong step / wrong command / bug)' });
-      const why = el('textarea', '', { placeholder: maths ? 'Why the step is wrong (e.g. try x = 1) — required' : 'Why it fails (counter-example, wrong output, too slow) — required' });
+      const desc = el('textarea', '', { placeholder: labels.desc });
+      const why = el('textarea', '', { placeholder: labels.whyPlaceholder ?? `${labels.why} — required` });
+      if (draft) desc.value = draft.description;
+      why.id = 'wrong-path-why';
+      why.setAttribute('aria-label', labels.why);
+      why.required = true;
       const addWrongBtn = el('button', 'Add Wrong Path', { disabled: true });
       why.addEventListener('input', () => { addWrongBtn.disabled = !why.value.trim(); });
       addWrongBtn.addEventListener('click', async () => {
+        if (!why.value.trim()) return;
         await flush(); // re-render below must not drop typing still in the debounce window
-        await save({ wrongPaths: [...attempt.wrongPaths, { description: desc.value, whyItFails: why.value }] });
-        renderAttempt();
+        const saved = await save({ wrongPaths: [...attempt.wrongPaths, { ...draft, description: desc.value, whyItFails: why.value }] });
+        if (saved) renderAttempt();
       });
-      addWrong.append(desc, why, addWrongBtn);
+      if (labels.labeled) addWrong.append(el('label', labels.desc), desc, ...wrongPathEvidence(draft), el('label', `${labels.why} (required)`), why, addWrongBtn);
+      else addWrong.append(desc, ...wrongPathEvidence(draft), why, addWrongBtn);
 
       root.append(...textField('workingApproach', maths ? 'Working steps' : 'Working approach', attempt.workingApproach));
 
@@ -147,13 +315,18 @@
 
     function renderPast(attempts) {
       const root = document.getElementById('past');
+      const labels = wrongPathLabels();
       root.replaceChildren(el('h2', 'Past Attempts'));
       if (!attempts.length) root.append(el('p', 'None yet.'));
       for (const a of attempts) {
         const box = root.appendChild(el('details'));
         box.append(el('summary', `${new Date(a.createdAt).toLocaleString()} · ${a.wrongPaths.length} Wrong Path(s)`));
+        renderProjectRepo(box, a, false);
         box.append(el('strong', 'First Idea'), el('p', a.firstIdea));
-        for (const w of a.wrongPaths) box.append(el('div', `${w.description}\nWhy it fails: ${w.whyItFails}`, { className: 'item' }));
+        for (const w of a.wrongPaths) {
+          const line = labels.labeled ? `${labels.desc}: ${w.description}\n${labels.why}: ${w.whyItFails}` : `${w.description}\n${labels.why}: ${w.whyItFails}`;
+          box.append(el('div', line, { className: 'item' }), ...wrongPathEvidence(w));
+        }
         box.append(el('strong', 'Working approach'), el('p', a.workingApproach));
         for (const s of a.alternativeSolutions) box.append(el('div', s.description, { className: 'item alt' }));
         box.append(photosBlock(a, false));
@@ -191,6 +364,7 @@
     async function load() {
       try {
         const problem = await api('GET', '');
+        currentProblem = problem;
         document.title = `${problem.title} · learn-deep`;
         maths = problem.kind === 'math';
         fresh = problem.fresh === true;
@@ -199,6 +373,7 @@
           el('p', `${problem.track} / ${problem.topic} · ${problem.kind}`),
           el('div', problem.statement, { className: 'statement' }),
         );
+        renderDrillPractice(problem);
         const attempts = await api('GET', '/attempts');
         attempt = attempts.find((a) => a.status === 'open');
         attempt ? renderAttempt() : renderStart();
@@ -280,6 +455,197 @@
         root.append(el('p', err.message, { className: 'error' }));
       }
     }
+  </script>
+  <!-- C++ runner (code Problems): editor, run on test cases or custom input. Self-contained. -->
+  <section id="code-runner" hidden>
+    <h2>Code</h2>
+    <style>
+      #code-runner textarea { font-family: ui-monospace, monospace; }
+      #cr-code { min-height: 16rem; }
+      #code-runner pre { background: #f6f6f6; padding: 0.5rem; margin: 0.25rem 0; white-space: pre-wrap; overflow-x: auto; }
+      #code-runner .pass { color: #393; } #code-runner .fail { color: #c33; }
+    </style>
+    <label for="cr-code">C++ (compiled with clang++ -std=c++17 -O2)</label>
+    <textarea id="cr-code" spellcheck="false"></textarea>
+    <p><button id="cr-run">Run test cases</button></p>
+    <label for="cr-input">Custom input</label>
+    <textarea id="cr-input" spellcheck="false"></textarea>
+    <p><button id="cr-run-custom">Run on custom input</button></p>
+    <div id="cr-result" aria-live="polite"></div>
+  </section>
+  <script>
+    (() => {
+      const problemId = new URLSearchParams(location.search).get('id');
+      const url = `/api/problems/${encodeURIComponent(problemId)}`;
+      const $ = (id) => document.getElementById(id);
+      const make = (tag, text, props) => Object.assign(document.createElement(tag), { textContent: text ?? '' }, props);
+      const LABELS = { pass: 'Pass', wrong: 'Wrong answer', 'compile-error': 'Compile error', 'runtime-error': 'Runtime error', timeout: 'Too slow (timeout)', ran: 'Ran' };
+
+      // Tab inserts spaces instead of leaving the editor; Escape then Tab still moves focus.
+      $('cr-code').addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab' || e.shiftKey) return;
+        e.preventDefault();
+        e.target.setRangeText('    ', e.target.selectionStart, e.target.selectionEnd, 'end');
+      });
+
+      async function openAttempt() {
+        const attempts = await (await fetch(`${url}/attempts`)).json();
+        return Array.isArray(attempts) ? attempts.find((a) => a.status === 'open') : undefined;
+      }
+
+      function show(run, code) {
+        const box = $('cr-result');
+        box.replaceChildren(make('h3', LABELS[run.verdict] ?? run.verdict, { className: run.verdict === 'pass' || run.verdict === 'ran' ? 'pass' : 'fail' }));
+        if (run.verdict === 'compile-error') box.append(make('pre', run.compileOutput));
+        if (run.verdict === 'compile-error') box.append(wrongPathButton(code, { verdict: run.verdict, compileOutput: run.compileOutput }));
+        run.cases.forEach((c, i) => {
+          const ok = c.verdict === 'pass' || c.verdict === 'ran';
+          const item = box.appendChild(make('details', '', { open: !ok && !c.hidden }));
+          item.append(make('summary', `Case ${i + 1}${c.hidden ? ' (hidden)' : ''}: ${LABELS[c.verdict] ?? c.verdict}`, { className: ok ? 'pass' : 'fail' }));
+          if (['wrong', 'runtime-error', 'timeout'].includes(c.verdict)) item.append(wrongPathButton(code, c));
+          if (c.hidden) return item.append(make('p', 'Hidden case: its input is not shown.'));
+          item.append(make('strong', 'Input'), make('pre', c.input));
+          if (c.expected !== null) item.append(make('strong', 'Expected'), make('pre', c.expected));
+          item.append(make('strong', 'Your output'), make('pre', c.actual));
+          if (c.error) item.append(make('strong', 'Error'), make('pre', c.error));
+        });
+      }
+
+      async function run(custom) {
+        const buttons = [$('cr-run'), $('cr-run-custom')];
+        buttons.forEach((b) => { b.disabled = true; });
+        $('cr-result').replaceChildren(make('p', 'Compiling and running…'));
+        try {
+          const attempt = await openAttempt();
+          const body = { code: $('cr-code').value, ...(custom && { input: $('cr-input').value }), ...(attempt && { attemptId: attempt.id }) };
+          const res = await fetch(`${url}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error);
+          show(data, body.code);
+        } catch (err) {
+          $('cr-result').replaceChildren(make('p', `Run failed: ${err.message}`, { className: 'error' }));
+        } finally {
+          buttons.forEach((b) => { b.disabled = false; });
+        }
+      }
+      $('cr-run').addEventListener('click', () => run(false));
+      $('cr-run-custom').addEventListener('click', () => run(true));
+
+      (async () => {
+        const problem = await (await fetch(url)).json();
+        if (problem.kind !== 'code') return;
+        const last = (await openAttempt())?.runs?.at(-1);
+        $('cr-code').value = last?.code ?? '#include <iostream>\nusing namespace std;\n\nint main() {\n    \n}\n';
+        $('code-runner').hidden = false;
+      })();
+    })();
+  </script>
+  <!-- Failing run → Wrong Path draft. Evidence is copied from the run, never the editor's later text. -->
+  <script>
+    function wrongPathEvidence(wrongPath) {
+      const nodes = [];
+      if (wrongPath?.code !== undefined) nodes.push(el('strong', 'Code'), el('pre', wrongPath.code));
+      const c = wrongPath?.failingCase;
+      if (c) {
+        nodes.push(el('strong', `Failing case: ${c.verdict}${c.hidden ? ' (hidden)' : ''}`));
+        for (const [key, label] of [['input', 'Input'], ['expected', 'Expected'], ['actual', 'Your output'], ['error', 'Error'], ['compileOutput', 'Compiler output']]) {
+          if (!c.hidden && c[key] != null) nodes.push(el('div', label), el('pre', c[key]));
+        }
+      }
+      return nodes;
+    }
+
+    function wrongPathButton(code, failingCase) {
+      const button = el('button', 'Create Wrong Path');
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          if (document.getElementById('firstIdea') && !await flush()) return;
+          if (!attempt || attempt.status !== 'open') attempt = await api('POST', '/attempts');
+          const evidence = failingCase.hidden ? { verdict: failingCase.verdict, hidden: true } : { ...failingCase };
+          renderAttempt({ description: `Failing run: ${evidence.verdict}`, code, failingCase: evidence });
+          document.getElementById('wrong-path-why').focus();
+        } catch (err) {
+          button.textContent = `Could not create Wrong Path: ${err.message}. Retry`;
+        } finally {
+          button.disabled = false;
+        }
+      });
+      return button;
+    }
+  </script>
+  <section id="ask" aria-labelledby="ask-title">
+    <h2 id="ask-title">Ask</h2>
+    <p>Hints and guiding questions while an Attempt is open; full answers otherwise.</p>
+    <p id="ask-status" role="status">Checking Ask…</p>
+    <div id="ask-history" role="log" aria-label="Ask history" style="white-space: pre-wrap"></div>
+    <form id="ask-form">
+      <label for="ask-question">Your question</label>
+      <textarea id="ask-question" maxlength="8000" required disabled></textarea>
+      <button id="ask-send" disabled>Ask</button>
+    </form>
+  </section>
+  <script>
+    // Self-contained Ask panel; Attempt state is always checked by the server.
+    (() => {
+      const problemId = new URLSearchParams(location.search).get('id');
+      const form = document.getElementById('ask-form');
+      const question = document.getElementById('ask-question');
+      const send = document.getElementById('ask-send');
+      const status = document.getElementById('ask-status');
+      const history = document.getElementById('ask-history');
+      let enabled = false;
+
+      function showExchange(exchange) {
+        const item = document.createElement('p');
+        const mode = exchange.attemptOpen ? 'Hint' : 'Answer';
+        item.textContent = `You: ${exchange.question}\n${mode}: ${exchange.answer}`;
+        history.append(item);
+      }
+
+      async function askApi(path, body) {
+        const res = await fetch(path, body === undefined ? {} : {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || 'Ask is unavailable.');
+        return result;
+      }
+
+      function availability(on) {
+        enabled = on;
+        question.disabled = send.disabled = !on;
+        status.textContent = on ? 'Ask is on.' : 'Ask is off. Add a provider key to .env and restart the server.';
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!enabled || send.disabled || !question.value.trim()) return;
+        question.disabled = send.disabled = true;
+        status.textContent = 'Thinking…';
+        try {
+          const attempts = await askApi(`/api/problems/${encodeURIComponent(problemId)}/attempts`);
+          const open = attempts.find((a) => a.status === 'open');
+          const result = await askApi('/api/ask', { question: question.value, problemId, attemptId: open?.id });
+          availability(result.enabled);
+          if (result.enabled) {
+            showExchange(result.exchange);
+            question.value = '';
+            question.focus();
+            status.textContent = 'Saved.';
+          }
+        } catch (err) {
+          status.textContent = err.message;
+        } finally {
+          question.disabled = send.disabled = !enabled;
+        }
+      });
+
+      askApi(`/api/ask?problemId=${encodeURIComponent(problemId)}`).then((result) => {
+        result.exchanges.forEach(showExchange);
+        availability(result.enabled);
+      }).catch(() => { status.textContent = 'Ask is unavailable. Reload to try again.'; });
+    })();
   </script>
 </body>
 </html>
