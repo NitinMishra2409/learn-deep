@@ -21,6 +21,12 @@
   <p><a href="/">← Tracks</a></p>
   <main id="problem">Loading…</main>
   <section id="attempt"></section>
+  <section id="solution">
+    <h2>Reference solution</h2>
+    <p id="solution-text" class="statement" hidden></p>
+    <p id="solution-lock"></p>
+    <button id="solution-show">Show reference solution</button>
+  </section>
   <section id="past"></section>
   <script>
     const id = new URLSearchParams(location.search).get('id');
@@ -163,6 +169,26 @@
       }
     }
     load();
+
+    // Solution gate: the server refuses until the First Idea and a Wrong Path exist,
+    // and its refusal says what is missing.
+    async function showSolution(reveal) {
+      const res = await fetch(`${base}/solution`);
+      const data = await res.json();
+      const text = document.getElementById('solution-text');
+      document.getElementById('solution-lock').textContent = res.ok ? '' : data.error;
+      if (res.ok && reveal) {
+        text.textContent = data.solution;
+        text.hidden = false;
+        document.getElementById('solution-show').hidden = true;
+      }
+    }
+    document.getElementById('solution-show').addEventListener('click', async () => {
+      if (timer) await flush(); // count typing not yet saved
+      await saving;
+      showSolution(true);
+    });
+    showSolution(false);
   </script>
 </body>
 </html>
