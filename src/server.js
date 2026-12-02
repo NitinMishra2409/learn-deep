@@ -5,12 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { loadContent } from './content.js';
 import { LearnerError, listAttempts, saveAttempt, startAttempt } from './learner.js';
 import { handleSessions } from './sessions.js';
+import { handleProjectDrill } from './project-drill.js';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
 // `root` holds content/ (Tracks, Topics, Problems) and data/ (learner files).
 // `now` is injectable so tests can fix "today".
-export function createServer(root, { now = () => new Date() } = {}) {
+export function createServer(root, { now = () => new Date(), practiceRoot } = {}) {
   const contentDir = join(root, 'content');
   const dataDir = join(root, 'data');
   return http.createServer(async (req, res) => {
@@ -20,6 +21,7 @@ export function createServer(root, { now = () => new Date() } = {}) {
       if (path.startsWith('/api/sessions') || path === '/api/today') {
         if (await handleSessions(req, res, root, now) !== false) return;
       }
+      if (await handleProjectDrill(req, res, root, { now, practiceRoot }) !== false) return;
       if (req.method === 'GET' && path === '/api/tracks') {
         const { tracks, errors } = await loadContent(contentDir);
         return json(res, 200, { tracks, errors });
