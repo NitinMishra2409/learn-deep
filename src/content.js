@@ -5,8 +5,11 @@ import { join } from 'node:path';
 // content/<track-id>/<topic-id>/topic.json. Folder names are the ids.
 // Read fresh on every call so new folders show up without a restart.
 // A bad file is skipped and described in `errors`; it never throws.
+// `problems` maps Problem id to the full Problem (solution included); only
+// summaries go into `tracks`.
 export async function loadContent(contentDir) {
   const tracks = [];
+  const problems = new Map();
   const errors = [];
   const report = (file, message) => { errors.push(`content/${file}: ${message}`); };
   // Every Topic folder counts as known, so one broken Topic doesn't also
@@ -29,7 +32,24 @@ export async function loadContent(contentDir) {
         report(topicFile, '"requires" must be a list of Topic ids');
         continue;
       }
-      topics.push({ id: topicId, title: topic.title, order: topic.order, requires, file: topicFile });
+      const summaries = [];
+      for (const file of await jsonFiles(join(contentDir, trackId, topicId, 'problems'))) {
+        const problemFile = `${trackId}/${topicId}/problems/${file}`;
+        const id = file.slice(0, -'.json'.length);
+        const problem = await readJson(contentDir, problemFile, report);
+        if (!problem || !check(problem, { title: 'string', kind: 'string', statement: 'string' }, problemFile, report)) continue;
+        if (!PROBLEM_KINDS.includes(problem.kind)) {
+          report(problemFile, `"kind" must be one of ${PROBLEM_KINDS.join(', ')}`);
+          continue;
+        }
+        if (problems.has(id)) {
+          report(problemFile, `Problem id "${id}" is already used by another Problem`);
+          continue;
+        }
+        problems.set(id, { ...problem, id, track: trackId, topic: topicId });
+        summaries.push({ id, title: problem.title, kind: problem.kind });
+      }
+      topics.push({ id: topicId, title: topic.title, order: topic.order, requires, problems: summaries, file: topicFile });
     }
     topics.sort((a, b) => a.order - b.order);
     tracks.push({ id: trackId, title: track.title, weight: track.weight, topics });
@@ -42,8 +62,10 @@ export async function loadContent(contentDir) {
     }
     delete topic.file;
   }
-  return { tracks, errors };
+  return { tracks, errors, problems };
 }
+
+export const PROBLEM_KINDS = ['code', 'project', 'drill', 'math'];
 
 async function readJson(contentDir, file, report) {
   let text;
@@ -65,13 +87,19 @@ function check(obj, fields, file, report) {
   return bad.length === 0;
 }
 
+async function jsonFiles(dir) {
+  return (await entries(dir)).filter((e) => e.isFile() && e.name.endsWith('.json')).map((e) => e.name).sort();
+}
+
 async function subfolders(dir) {
-  let entries;
+  return (await entries(dir)).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+}
+
+async function entries(dir) {
   try {
-    entries = await readdir(dir, { withFileTypes: true });
+    return await readdir(dir, { withFileTypes: true });
   } catch (err) {
-    if (err.code === 'ENOENT') return []; // no content/ folder yet
+    if (err.code === 'ENOENT') return []; // folder not created yet
     throw err;
   }
-  return entries.filter((e) => e.isDirectory()).map((e) => e.name).sort();
 }

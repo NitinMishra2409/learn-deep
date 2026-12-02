@@ -3,26 +3,66 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadContent } from './content.js';
+import { LearnerError, listAttempts, saveAttempt, startAttempt } from './learner.js';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
 // `root` holds content/ (Tracks, Topics, Problems) and data/ (learner files).
 export function createServer(root) {
   const contentDir = join(root, 'content');
+  const dataDir = join(root, 'data');
   return http.createServer(async (req, res) => {
     try {
-      if (req.method === 'GET' && req.url === '/api/tracks') {
-        return send(res, 200, 'application/json', JSON.stringify(await loadContent(contentDir)));
+      const path = new URL(req.url, 'http://localhost').pathname;
+      let m;
+      if (req.method === 'GET' && path === '/api/tracks') {
+        const { tracks, errors } = await loadContent(contentDir);
+        return json(res, 200, { tracks, errors });
       }
-      if (req.method === 'GET' && req.url === '/') {
-        return send(res, 200, 'text/html; charset=utf-8', await readFile(join(publicDir, 'index.html')));
+      if (req.method === 'GET' && (m = path.match(/^\/api\/problems\/([\w-]+)$/))) {
+        const problem = await findProblem(contentDir, m[1]);
+        if (!problem) return json(res, 404, { error: `No Problem "${m[1]}"` });
+        const { solution, ...visible } = problem; // the reference solution is never served here
+        return json(res, 200, visible);
+      }
+      if ((m = path.match(/^\/api\/problems\/([\w-]+)\/attempts(?:\/([\w-]+))?$/))) {
+        const [, problemId, attemptId] = m;
+        if (!(await findProblem(contentDir, problemId))) return json(res, 404, { error: `No Problem "${problemId}"` });
+        if (req.method === 'GET' && !attemptId) return json(res, 200, await listAttempts(dataDir, problemId));
+        if (req.method === 'POST' && !attemptId) return json(res, 201, await startAttempt(dataDir, problemId));
+        if (req.method === 'PATCH' && attemptId) {
+          return json(res, 200, await saveAttempt(dataDir, problemId, attemptId, await readBody(req)));
+        }
+      }
+      if (req.method === 'GET' && (path === '/' || path === '/problem')) {
+        const page = path === '/' ? 'index.html' : 'problem.html';
+        return send(res, 200, 'text/html; charset=utf-8', await readFile(join(publicDir, page)));
       }
       send(res, 404, 'text/plain', 'Not found');
     } catch (err) {
+      if (err instanceof LearnerError) return json(res, err.status, { error: err.message });
       console.error(err);
       send(res, 500, 'text/plain', String(err));
     }
   });
+}
+
+async function findProblem(contentDir, id) {
+  return (await loadContent(contentDir)).problems.get(id);
+}
+
+async function readBody(req) {
+  let text = '';
+  for await (const chunk of req) text += chunk;
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new LearnerError(400, 'Body must be JSON');
+  }
+}
+
+function json(res, status, body) {
+  send(res, status, 'application/json', JSON.stringify(body));
 }
 
 function send(res, status, type, body) {

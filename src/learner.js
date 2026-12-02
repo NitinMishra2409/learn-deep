@@ -1,0 +1,119 @@
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { dirname, join } from 'node:path';
+
+// Learner store (ADR 0001): learner data lives as plain JSON files under data/.
+// Attempts: data/attempts/<problem-id>/<attempt-id>.json, one file per Attempt.
+
+// Writes to a temp file next to `file`, then renames over it, so a crash
+// mid-write never leaves a half-written file. Use for every learner data write.
+export async function writeJsonAtomic(file, data) {
+  await mkdir(dirname(file), { recursive: true });
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, JSON.stringify(data, null, 2) + '\n');
+    await rename(temp, file);
+  } catch (err) {
+    await rm(temp, { force: true });
+    throw err;
+  }
+}
+
+// Read-modify-write of one JSON file. Calls for the same file run one at a
+// time, so two quick saves (or a save racing another feature's write) never
+// lose each other's changes. `change` gets the current data and returns the new.
+const queues = new Map();
+export function updateJson(file, change) {
+  const run = (queues.get(file) ?? Promise.resolve()).then(async () => {
+    const next = await change(JSON.parse(await readFile(file, 'utf8')));
+    await writeJsonAtomic(file, next);
+    return next;
+  });
+  const settled = run.catch(() => {});
+  queues.set(file, settled);
+  settled.then(() => { if (queues.get(file) === settled) queues.delete(file); });
+  return run;
+}
+
+// Thrown for bad requests; the server turns `status` into the HTTP status.
+export class LearnerError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const attemptsDir = (dataDir, problemId) => join(dataDir, 'attempts', problemId);
+const attemptFile = (dataDir, problemId, attemptId) => join(attemptsDir(dataDir, problemId), `${attemptId}.json`);
+
+// Newest first.
+export async function listAttempts(dataDir, problemId) {
+  let files;
+  try {
+    files = await readdir(attemptsDir(dataDir, problemId));
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  }
+  const attempts = await Promise.all(files.filter((f) => f.endsWith('.json'))
+    .map(async (f) => JSON.parse(await readFile(join(attemptsDir(dataDir, problemId), f), 'utf8'))));
+  return attempts.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+// A Problem has at most one open Attempt; reopening the Problem resumes it.
+export async function startAttempt(dataDir, problemId) {
+  if ((await listAttempts(dataDir, problemId)).some((a) => a.status === 'open')) {
+    throw new LearnerError(409, 'This Problem already has an open Attempt');
+  }
+  const now = new Date().toISOString();
+  const attempt = {
+    id: now.replace(/[:.]/g, '-'),
+    problemId,
+    status: 'open',
+    createdAt: now,
+    updatedAt: now,
+    closedAt: null,
+    firstIdea: '',
+    wrongPaths: [],
+    workingApproach: '',
+    alternativeSolutions: [],
+  };
+  await writeJsonAtomic(attemptFile(dataDir, problemId, attempt.id), attempt);
+  return attempt;
+}
+
+// Merges the learner-editable fields in `fields` into the Attempt. Other
+// fields in the file (added by other features or the tutor) are kept.
+export async function saveAttempt(dataDir, problemId, attemptId, fields) {
+  const problem = checkAttemptFields(fields);
+  if (problem) throw new LearnerError(400, problem);
+  try {
+    return await updateJson(attemptFile(dataDir, problemId, attemptId), (attempt) => {
+      const now = new Date().toISOString();
+      return { ...attempt, ...fields, updatedAt: now, ...(fields.status === 'closed' && { closedAt: now }) };
+    });
+  } catch (err) {
+    if (err.code === 'ENOENT') throw new LearnerError(404, `No Attempt "${attemptId}" on this Problem`);
+    throw err;
+  }
+}
+
+// Returns what is wrong with `fields`, or null.
+function checkAttemptFields(fields) {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return 'Send a JSON object';
+  const text = (v) => typeof v === 'string';
+  const list = (v, item) => Array.isArray(v) && v.every((x) => x && typeof x === 'object' && item(x));
+  const rules = {
+    firstIdea: [text, '"firstIdea" must be text'],
+    workingApproach: [text, '"workingApproach" must be text'],
+    wrongPaths: [(v) => list(v, (w) => text(w.description) && text(w.whyItFails) && w.whyItFails.trim() !== ''),
+      'Every Wrong Path needs a "description" and a non-empty "whyItFails"'],
+    alternativeSolutions: [(v) => list(v, (s) => text(s.description)), 'Every Alternative Solution needs a "description"'],
+    status: [(v) => v === 'closed', '"status" can only be set to "closed"'],
+  };
+  for (const [name, value] of Object.entries(fields)) {
+    if (!rules[name]) return `"${name}" cannot be changed here`;
+    if (!rules[name][0](value)) return rules[name][1];
+  }
+  return null;
+}

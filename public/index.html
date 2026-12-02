@@ -34,7 +34,15 @@
         card.className = 'track';
         card.append(el('h2', track.title));
         const list = card.appendChild(el('ol'));
-        for (const topic of track.topics) list.append(el('li', topic.title));
+        for (const topic of track.topics) {
+          const item = list.appendChild(el('li', topic.title));
+          const problems = item.appendChild(el('ul'));
+          for (const problem of topic.problems) {
+            const link = el('a', problem.title);
+            link.href = `/problem?id=${encodeURIComponent(problem.id)}`;
+            problems.appendChild(el('li')).append(link);
+          }
+        }
       }
     });
   </script>
