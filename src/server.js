@@ -6,6 +6,7 @@ import { loadContent } from './content.js';
 import { LearnerError, listAttempts, saveAttempt, startAttempt } from './learner.js';
 import { handlePhotos } from './photos.js';
 import { handleSessions } from './sessions.js';
+import { handleLight } from './light.js';
 import { handleProgress } from './progress.js';
 import { revealSolution } from './solution.js';
 
@@ -20,6 +21,7 @@ export function createServer(root, { now = () => new Date() } = {}) {
     try {
       const path = new URL(req.url, 'http://localhost').pathname;
       let m;
+      if (await handleLight(req, res, root, now) !== false) return;
       if (path.startsWith('/api/sessions') || path === '/api/today') {
         if (await handleSessions(req, res, root, now) !== false) return;
       }
