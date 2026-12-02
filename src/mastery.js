@@ -1,0 +1,40 @@
+// Mastery rules: pure logic, no file access.
+//
+// `tracks` is loadContent's list; each Topic carries its checks from topic.json:
+//   breadth: [{ problem: '<problem-id>', shape: '<shape>' }, ...]  (Breadth Check)
+//   depth:   [{ id: '<question-id>', question: '<why/edge-case question>' }, ...]  (Depth Check)
+// `progress` is { <track-id>: <Progress file> }, each written by the tutor in Review:
+//   { topics: { <topic-id>: { breadthPassed: [problem ids], depthPassed: [question ids], skillGap: bool } } }
+//
+// Returns { <topic-id>: { status, lockedBy: [reasons], breadth: { passed, total }, depth: { passed, total } } }.
+// status: 'mastered' (both checks passed), 'skill-gap' (mastered, then a Fresh
+// Problem failed: `skillGap` is set by ticket #8), 'current' (open to study) or 'locked'.
+export function topicStatuses(tracks, progress) {
+  const result = {};
+  const mastered = new Set();
+  const titles = {};
+  for (const track of tracks) {
+    for (const topic of track.topics) {
+      const state = progress[track.id]?.topics?.[topic.id] ?? {};
+      const breadth = count(topic.breadth.map((b) => b.problem), state.breadthPassed);
+      const depth = count(topic.depth.map((d) => d.id), state.depthPassed);
+      if (breadth.total > 0 && depth.total > 0 && breadth.passed === breadth.total && depth.passed === depth.total) mastered.add(topic.id);
+      titles[topic.id] = topic.title;
+      result[topic.id] = { status: state.skillGap ? 'skill-gap' : 'mastered', lockedBy: [], breadth, depth };
+    }
+  }
+  for (const track of tracks) {
+    track.topics.forEach((topic, i) => {
+      if (mastered.has(topic.id)) return; // a Skill Gap still counts as Mastered for what comes after it
+      const s = result[topic.id];
+      const needed = new Set([...(i > 0 ? [track.topics[i - 1].id] : []), ...topic.requires]);
+      s.lockedBy = [...needed].filter((id) => !mastered.has(id)).map((id) => `Master "${titles[id] ?? id}" first`);
+      s.status = s.lockedBy.length ? 'locked' : 'current';
+    });
+  }
+  return result;
+}
+
+function count(ids, passed = []) {
+  return { passed: ids.filter((id) => passed.includes(id)).length, total: ids.length };
+}
