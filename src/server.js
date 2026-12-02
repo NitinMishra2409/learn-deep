@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadContent } from './content.js';
 import { LearnerError, listAttempts, saveAttempt, startAttempt } from './learner.js';
+import { handlePhotos } from './photos.js';
 import { handleSessions } from './sessions.js';
 import { revealSolution } from './solution.js';
 
@@ -21,6 +22,7 @@ export function createServer(root, { now = () => new Date() } = {}) {
       if (path.startsWith('/api/sessions') || path === '/api/today') {
         if (await handleSessions(req, res, root, now) !== false) return;
       }
+      if (path.includes('/photos') && await handlePhotos(req, res, dataDir) !== false) return;
       if (req.method === 'GET' && path === '/api/tracks') {
         const { tracks, errors } = await loadContent(contentDir);
         return json(res, 200, { tracks, errors });
