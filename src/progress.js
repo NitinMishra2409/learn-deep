@@ -4,7 +4,7 @@ import { loadContent } from './content.js';
 import { topicStatuses } from './mastery.js';
 
 // Progress (ADR 0001): data/progress/<track-id>.json, one file per Track,
-// written by the tutor in Review (the app only reads it):
+// Checks are written by the tutor in Review; failed Fresh Attempts set skillGap:
 //   { "topics": { "<topic-id>": { "breadthPassed": ["<problem-id>"], "depthPassed": ["<question-id>"], "skillGap": false } } }
 // A missing file means nothing passed yet.
 

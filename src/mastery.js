@@ -8,7 +8,7 @@
 //
 // Returns { <topic-id>: { status, lockedBy: [reasons], breadth: { passed, total }, depth: { passed, total } } }.
 // status: 'mastered' (both checks passed), 'skill-gap' (mastered, then a Fresh
-// Problem failed: `skillGap` is set by ticket #8), 'current' (open to study) or 'locked'.
+// Problem failed), 'current' (open to study) or 'locked'.
 export function topicStatuses(tracks, progress) {
   const result = {};
   const mastered = new Set();
@@ -37,4 +37,10 @@ export function topicStatuses(tracks, progress) {
 
 function count(ids, passed = []) {
   return { passed: ids.filter((id) => passed.includes(id)).length, total: ids.length };
+}
+
+// `problems` belongs to one Topic; any Attempt makes a Problem ineligible.
+export function nextFreshProblem(problems, status, attemptedIds) {
+  if (status !== 'mastered') return null;
+  return problems.find((p) => p.fresh === true && !attemptedIds.includes(p.id)) ?? null;
 }

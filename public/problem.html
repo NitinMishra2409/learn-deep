@@ -22,6 +22,7 @@
   <p><a href="/">← Tracks</a></p>
   <main id="problem">Loading…</main>
   <section id="attempt"></section>
+  <section id="fresh-attempt" hidden></section>
   <section id="solution">
     <h2>Reference solution</h2>
     <p id="solution-text" class="statement" hidden></p>
@@ -45,6 +46,7 @@
 
     // Saves run one at a time, in order, so the file always ends with the latest text.
     let attempt;
+    let fresh = false;
     let maths = false; // `math` Problems: steps in plain text, a Wrong Path is a wrong step
     let saving = Promise.resolve();
     function save(fields) {
@@ -123,6 +125,7 @@
 
       root.append(photosBlock(attempt, true));
 
+      if (fresh) return; // Fresh Attempts close with an explicit outcome in their own block.
       const finish = root.appendChild(el('p')).appendChild(el('button', 'Finish Attempt'));
       finish.addEventListener('click', async () => {
         await flush();
@@ -137,6 +140,7 @@
       start.addEventListener('click', async () => {
         attempt = await api('POST', '/attempts');
         renderAttempt();
+        renderFresh([attempt]);
       });
       root.replaceChildren(el('h2', 'Your Attempt'), start);
     }
@@ -189,6 +193,7 @@
         const problem = await api('GET', '');
         document.title = `${problem.title} · learn-deep`;
         maths = problem.kind === 'math';
+        fresh = problem.fresh === true;
         document.getElementById('problem').replaceChildren(
           el('h1', problem.title),
           el('p', `${problem.track} / ${problem.topic} · ${problem.kind}`),
@@ -198,6 +203,7 @@
         attempt = attempts.find((a) => a.status === 'open');
         attempt ? renderAttempt() : renderStart();
         renderPast(attempts.filter((a) => a.status !== 'open'));
+        await renderFresh(attempts);
       } catch (err) {
         document.getElementById('problem').replaceChildren(el('p', err.message, { className: 'error' }));
       }
@@ -223,6 +229,57 @@
       showSolution(true);
     });
     showSolution(false);
+  </script>
+  <script>
+    // Fresh Attempts: explicit outcome, then old Wrong Paths from this Topic.
+    async function renderFresh(attempts) {
+      const root = document.getElementById('fresh-attempt');
+      root.hidden = !fresh;
+      root.replaceChildren();
+      if (!fresh) return;
+      root.append(el('h2', 'Fresh Problem'));
+      const message = root.appendChild(el('p', '', { role: 'status' }));
+      if (attempt) {
+        message.textContent = 'Old Wrong Paths unlock after closing this Attempt.';
+        const outcome = el('select', '', { id: 'fresh-outcome' });
+        for (const [value, text] of [['', 'Choose outcome'], ['passed', 'Passed'], ['failed', 'Failed']]) {
+          outcome.append(el('option', text, { value }));
+        }
+        const finish = el('button', 'Finish Fresh Attempt', { type: 'button' });
+        root.append(el('label', 'Outcome', { htmlFor: 'fresh-outcome' }), outcome, finish);
+        finish.onclick = async () => {
+          if (!outcome.value) { message.textContent = 'Choose passed or failed.'; return; }
+          finish.disabled = outcome.disabled = true;
+          try {
+            await flush();
+            if (document.getElementById('save-status').className === 'error') {
+              throw new Error('Save your Attempt before finishing.');
+            }
+            await api('PATCH', `/attempts/${attempt.id}`, { status: 'closed', outcome: outcome.value });
+            await load();
+          } catch (err) {
+            message.textContent = err.message;
+          } finally {
+            finish.disabled = outcome.disabled = false;
+          }
+        };
+        return;
+      }
+      const closed = attempts.find((a) => a.status === 'closed');
+      if (!closed) { message.textContent = 'Start an Attempt to work on this Fresh Problem.'; return; }
+      document.getElementById('attempt').replaceChildren(el('p', 'This Fresh Problem has already been attempted.'));
+      message.textContent = `Attempt closed: ${closed.outcome ?? 'outcome not recorded'}.`;
+      root.append(el('h3', 'Old Wrong Paths'));
+      try {
+        const { wrongPaths } = await api('GET', `/attempts/${closed.id}/wrong-paths`);
+        if (!wrongPaths.length) root.append(el('p', 'No old Wrong Paths on this Topic.'));
+        for (const w of wrongPaths) {
+          root.append(el('div', `${w.problemId}: ${w.description}\nWhy it fails: ${w.whyItFails}`, { className: 'item' }));
+        }
+      } catch (err) {
+        root.append(el('p', err.message, { className: 'error' }));
+      }
+    }
   </script>
 </body>
 </html>
