@@ -1,0 +1,25 @@
+name: learn-deep-gitea
+
+services:
+  gitea:
+    image: gitea/gitea:1.22.6
+    restart: unless-stopped
+    environment:
+      - USER_UID=1000
+      - USER_GID=1000
+      - GITEA__database__DB_TYPE=sqlite3
+      # Skips the first-run install wizard.
+      - GITEA__security__INSTALL_LOCK=true
+      - GITEA__server__ROOT_URL=http://localhost:3030/
+      - GITEA__server__HTTP_PORT=3000
+      - GITEA__server__DISABLE_SSH=true
+      - GITEA__service__DISABLE_REGISTRATION=true
+      # `git push` to a repo that doesn't exist yet creates it.
+      - GITEA__repository__ENABLE_PUSH_CREATE_USER=true
+    ports:
+      - "127.0.0.1:3030:3000"
+    volumes:
+      - gitea-data:/data
+
+volumes:
+  gitea-data:
