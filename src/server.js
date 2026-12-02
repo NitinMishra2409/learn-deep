@@ -7,6 +7,7 @@ import { LearnerError, listAttempts, saveAttempt, startAttempt } from './learner
 import { handlePhotos } from './photos.js';
 import { handleSessions } from './sessions.js';
 import { handleProjectDrill } from './project-drill.js';
+import { createAsk } from './ask.js';
 import { handleRun } from './runner.js';
 import { handleProgress } from './progress.js';
 import { revealSolution } from './solution.js';
@@ -15,11 +16,13 @@ const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
 // `root` holds content/ (Tracks, Topics, Problems) and data/ (learner files).
 // `now` is injectable so tests can fix "today".
-export function createServer(root, { now = () => new Date(), practiceRoot } = {}) {
+export function createServer(root, { now = () => new Date(), askFetch, practiceRoot } = {}) {
+  const handleAsk = createAsk(root, { now, askFetch });
   const contentDir = join(root, 'content');
   const dataDir = join(root, 'data');
   return http.createServer(async (req, res) => {
     try {
+      if (await handleAsk(req, res) !== false) return;
       const path = new URL(req.url, 'http://localhost').pathname;
       let m;
       if (path.startsWith('/api/sessions') || path === '/api/today') {
