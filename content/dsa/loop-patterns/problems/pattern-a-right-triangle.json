@@ -1,0 +1,25 @@
+{
+  "title": "Build a staircase of stars",
+  "kind": "code",
+  "statement": "Imagine one extra seat added to each row of a small stand. Print a left-aligned right triangle: row i (starting at 1) contains exactly i adjacent * characters.\n\nInput: one integer n, 0 <= n <= 20.\nOutput: n lines, with no spaces between stars. At n=0 print nothing. End every non-empty row with a newline.\n\nExample\nInput:\n3\nOutput:\n*\n**\n***\n\nBefore coding: draw the cells for n=2 and label row and column. Predict what your loop prints if its inner bound is always n. Find a counter-example before changing it.\n\nOne 25-minute Session. Write your First Idea before running code. Spend most of the Session tracing tiny inputs and exploring Wrong Paths: record the assumption, a counter-example and WHY it fails. A passing example alone is not evidence. Finish with your working approach and an Alternative Solution in words; do not invent a failed Attempt if your First Idea works.",
+  "solution": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n;\n    cin >> n;\n    for (int row = 1; row <= n; ++row) {\n        for (int col = 1; col <= row; ++col) cout << '*';\n        cout << '\\n';\n    }\n}\n\n// Alternative Solution: Use zero-based row and column counters; row r then contains r+1 stars.\n",
+  "tests": [
+    {
+      "input": "1\n",
+      "expected": "*\n"
+    },
+    {
+      "input": "0\n",
+      "expected": ""
+    },
+    {
+      "input": "3\n",
+      "expected": "*\n**\n***\n"
+    },
+    {
+      "input": "5\n",
+      "expected": "*\n**\n***\n****\n*****\n",
+      "hidden": true
+    }
+  ]
+}

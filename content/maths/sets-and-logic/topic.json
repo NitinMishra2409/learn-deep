@@ -1,0 +1,44 @@
+{
+  "title": "Sets and logic: discrete maths foundations",
+  "order": 2,
+  "breadth": [
+    {
+      "problem": "logic-a-study-sets",
+      "shape": "membership, overlap and complement"
+    },
+    {
+      "problem": "logic-b-empty-set",
+      "shape": "empty set versus a set containing it"
+    },
+    {
+      "problem": "logic-c-propositions",
+      "shape": "statements and negation"
+    },
+    {
+      "problem": "logic-d-implication",
+      "shape": "truth table and counter-example"
+    }
+  ],
+  "depth": [
+    {
+      "id": "universe-matters",
+      "question": "Why can the complement of A change when the universe changes, even if A stays the same? Give two explicit finite universes."
+    },
+    {
+      "id": "membership-subset",
+      "question": "Explain the difference between x in A and X being a subset of A. For A={empty set}, is the empty set both an element and a subset? Justify each separately."
+    },
+    {
+      "id": "negation-scope",
+      "question": "Why is the negation of \"every learner solved it\" not \"no learner solved it\"? Give a three-learner counter-example and the correct negation."
+    },
+    {
+      "id": "false-premise",
+      "question": "In a truth table, why does an implication with a false premise count as true? Describe the one kind of row that actually breaks an if-then promise."
+    },
+    {
+      "id": "converse",
+      "question": "For p=\"n is divisible by 4\" and q=\"n is even\", why can p implies q be true while q implies p is false? Give one counter-example to the converse."
+    }
+  ]
+}

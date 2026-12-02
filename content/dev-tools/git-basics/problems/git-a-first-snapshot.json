@@ -1,0 +1,13 @@
+{
+  "title": "Save your first local snapshot",
+  "kind": "drill",
+  "statement": "One 25-minute Session in a disposable practice folder. Click 'Create fresh practice folder', then cd to the returned path; never use your real project for these commands. The app seeds the listed files and runs git init, but creates NO commits.\nGit is local here; no remote, push or login is needed. If Git needs an identity, configure it only inside this practice repository:\ngit config user.name \"Learner\"\ngit config user.email \"learner@example.invalid\"\n\nScenario\nThe seeded README.txt describes a tiny project; notes.txt is a scratchpad that should stay outside the snapshot. Nothing is tracked yet.\n\nA small command vocabulary: git status reports file state; git add <path> copies a file's current contents into the staging area; git diff --cached shows what is staged; git commit -m \"message\" records the staging area. A commit is a saved snapshot, not an automatic save of every file.\n\nGoal\nCreate the first commit with README.txt only, with message \"Start profile\". Leave notes.txt untracked and present on disk.\n\nHow to verify\ngit log --oneline --max-count=1 should show \"Start profile\" (your hash will vary).\ngit show --stat HEAD should list README.txt and not notes.txt.\ngit status --short should show only ?? notes.txt.\nRead both files to confirm neither was deleted.\n\nCheckpoint: if you use git add . here, which file would be saved unintentionally? Predict before trying it in another practice folder.\n\nWrite your First Idea before attempting the goal. Spend most of the Session predicting status/diffs and explaining Wrong Paths, rather than memorising commands. Save evidence from the verification, explain WHY a tempting command fails, and name an Alternative Solution. Use a fresh practice folder if you want to test a destructive idea; do not risk the only copy of your work.",
+  "setup": {
+    "gitInit": true,
+    "files": {
+      "README.txt": "My first profile page\n",
+      "notes.txt": "Private scratch ideas for this disposable drill\n"
+    }
+  },
+  "solution": "git status --short\ngit add README.txt\ngit diff --cached\ngit commit -m \"Start profile\"\ngit show --stat HEAD\ngit status --short\n\nExpected: the commit contains only README.txt; notes.txt remains untracked (??).\nWrong Path: git add . stages both seeded files, because . means all eligible paths below the current directory. Git does not know which file you meant.\nAlternative Solution: git add --interactive lets you choose README.txt, but an explicit path is easier for one file."
+}

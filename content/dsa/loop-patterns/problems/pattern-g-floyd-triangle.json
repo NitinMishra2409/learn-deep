@@ -1,0 +1,25 @@
+{
+  "title": "Keep counting across row breaks",
+  "kind": "code",
+  "statement": "Tickets are numbered continuously, even when the printer starts a new row. Print Floyd's triangle: row i has i integers, starting at 1 and increasing across the whole output.\n\nInput: one integer n, 0 <= n <= 20.\nOutput: n rows. Use exactly one space between adjacent integers, with no leading or trailing spaces. At n=0 print nothing.\n\nExample\nInput:\n4\nOutput:\n1\n2 3\n4 5 6\n7 8 9 10\n\nCheckpoint: where must the ticket counter live so that starting a row does not reset it? Predict the output if it is created inside the outer loop.\n\nOne 25-minute Session. Write your First Idea before running code. Spend most of the Session tracing tiny inputs and exploring Wrong Paths: record the assumption, a counter-example and WHY it fails. A passing example alone is not evidence. Finish with your working approach and an Alternative Solution in words; do not invent a failed Attempt if your First Idea works.",
+  "solution": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n;\n    cin >> n;\n    int next = 1;\n    for (int row = 1; row <= n; ++row) {\n        for (int col = 1; col <= row; ++col) {\n            if (col > 1) cout << ' ';\n            cout << next;\n            ++next;\n        }\n        cout << '\\n';\n    }\n}\n\n// Alternative Solution: The first value in row i is i*(i-1)/2+1; derive each cell from its row and column instead of carrying a counter.\n",
+  "tests": [
+    {
+      "input": "1\n",
+      "expected": "1\n"
+    },
+    {
+      "input": "0\n",
+      "expected": ""
+    },
+    {
+      "input": "3\n",
+      "expected": "1\n2 3\n4 5 6\n"
+    },
+    {
+      "input": "4\n",
+      "expected": "1\n2 3\n4 5 6\n7 8 9 10\n",
+      "hidden": true
+    }
+  ]
+}

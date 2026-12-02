@@ -1,0 +1,31 @@
+{
+  "title": "Fresh Problem: count only the final zeros",
+  "kind": "code",
+  "statement": "A label ends with some zero digits. Count how many consecutive zeros occur at the RIGHT end of the decimal representation of n. The representation of 0 is one zero, so its answer is 1.\n\nInput: one integer n, 0 <= n <= 10^12, without leading zeros except 0.\nOutput: the trailing-zero count and a newline.\nUse arithmetic loops, not strings.\n\nExample\nInput:\n100200\nOutput:\n2\n\nThis Fresh Problem is for a Mastered Topic. Predict answers for 0 and 1010 before running. Explain how counting every zero would change the task.\n\nOne 25-minute Session. Write your First Idea before running code. Spend most of the Session tracing tiny inputs and exploring Wrong Paths: record the assumption, a counter-example and WHY it fails. A passing example alone is not evidence. Finish with your working approach and an Alternative Solution in words; do not invent a failed Attempt if your First Idea works.",
+  "solution": "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long n;\n    cin >> n;\n    if (n == 0) {\n        cout << 1 << '\\n';\n        return 0;\n    }\n    int count = 0;\n    while (n % 10 == 0) {\n        ++count;\n        n /= 10;\n    }\n    cout << count << '\\n';\n}\n\n// Alternative Solution: For nonzero n, find the largest power of ten dividing n by testing divisibility by 10, 100, and so on.\n",
+  "tests": [
+    {
+      "input": "0\n",
+      "expected": "1\n"
+    },
+    {
+      "input": "1\n",
+      "expected": "0\n"
+    },
+    {
+      "input": "100200\n",
+      "expected": "2\n"
+    },
+    {
+      "input": "1010\n",
+      "expected": "1\n",
+      "hidden": true
+    },
+    {
+      "input": "1000000000000\n",
+      "expected": "12\n",
+      "hidden": true
+    }
+  ],
+  "fresh": true
+}

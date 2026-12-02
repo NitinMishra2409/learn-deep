@@ -1,0 +1,51 @@
+{
+  "title": "Number loops: digits, sums, reverse and primes",
+  "order": 2,
+  "requires": [
+    "number-theory-basics"
+  ],
+  "breadth": [
+    {
+      "problem": "number-a-count-digits",
+      "shape": "zero and repeated division"
+    },
+    {
+      "problem": "number-b-reverse",
+      "shape": "building a number and losing leading zeros"
+    },
+    {
+      "problem": "number-c-digit-sum",
+      "shape": "accumulating extracted digits"
+    },
+    {
+      "problem": "number-d-prime",
+      "shape": "early rejection and bounded search"
+    },
+    {
+      "problem": "number-e-palindrome",
+      "shape": "preserving the original value"
+    }
+  ],
+  "depth": [
+    {
+      "id": "zero-digit",
+      "question": "Why does while (n > 0) perform no iterations for n=0, although its decimal representation has one digit? Does the same initial answer work for digit count and digit sum?"
+    },
+    {
+      "id": "reverse-width",
+      "question": "Trace reversing 1002 and 1000. Why is the reverse of 1000 the integer 1? What happens if the accumulator is a 32-bit int when reversing 2147483647?"
+    },
+    {
+      "id": "original-lost",
+      "question": "After repeatedly dividing n by 10, what value remains? Why can comparing the reversed value with that mutated n give the wrong palindrome decision?"
+    },
+    {
+      "id": "prime-pairs",
+      "question": "For a composite n=a*b, explain why at least one factor is no larger than sqrt(n). Why must a square such as 49 include its square-root divisor?"
+    },
+    {
+      "id": "prime-cost",
+      "question": "For n near 10^12, compare the counts of candidate divisors in a scan to n-1 and a scan to sqrt(n). Why can d*d overflow if d is int even when n is long long? Explain why 0 and 1 are not prime."
+    }
+  ]
+}

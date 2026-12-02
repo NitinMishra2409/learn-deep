@@ -1,0 +1,25 @@
+{
+  "title": "Remove one star per row",
+  "kind": "code",
+  "statement": "A stack of cups gets one cup narrower on each row. Print an inverted left-aligned triangle with n stars in the first row and one in the last.\n\nInput: one integer n, 0 <= n <= 20.\nOutput: n lines of adjacent * characters, no spaces. At n=0 print nothing.\n\nExample\nInput:\n3\nOutput:\n***\n**\n*\n\nCheckpoint: list the row lengths for n=2 before writing loops. Compare stopping at row > 0 with stopping at row >= 0. Where could an unwanted empty row appear?\n\nOne 25-minute Session. Write your First Idea before running code. Spend most of the Session tracing tiny inputs and exploring Wrong Paths: record the assumption, a counter-example and WHY it fails. A passing example alone is not evidence. Finish with your working approach and an Alternative Solution in words; do not invent a failed Attempt if your First Idea works.",
+  "solution": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n;\n    cin >> n;\n    for (int width = n; width >= 1; --width) {\n        for (int col = 1; col <= width; ++col) cout << '*';\n        cout << '\\n';\n    }\n}\n\n// Alternative Solution: Count rows upward from 1; the width is n-row+1.\n",
+  "tests": [
+    {
+      "input": "1\n",
+      "expected": "*\n"
+    },
+    {
+      "input": "0\n",
+      "expected": ""
+    },
+    {
+      "input": "3\n",
+      "expected": "***\n**\n*\n"
+    },
+    {
+      "input": "4\n",
+      "expected": "****\n***\n**\n*\n",
+      "hidden": true
+    }
+  ]
+}
