@@ -32,6 +32,55 @@
     <p id="solution-lock"></p>
     <button id="solution-show">Show reference solution</button>
   </section>
+  <section id="light-wrong-path" hidden>
+    <h2>Light Session: one Wrong Path</h2>
+    <p>Add one Wrong Path to your old Attempt. Include why it fails.</p>
+    <form id="light-wrong-form">
+      <label for="light-description">Wrong Path</label>
+      <textarea id="light-description" required></textarea>
+      <label for="light-why">Why it fails</label>
+      <textarea id="light-why" required></textarea>
+      <button>Save Wrong Path</button>
+    </form>
+    <p id="light-wrong-status" role="status"></p>
+    <script>
+      (() => {
+        const params = new URLSearchParams(location.search);
+        const attemptId = params.get('lightAttempt');
+        if (!attemptId) return;
+        const base = `/api/problems/${encodeURIComponent(params.get('id'))}/attempts`;
+        document.getElementById('light-wrong-path').hidden = false;
+        document.getElementById('attempt').hidden = true;
+        const form = document.getElementById('light-wrong-form');
+        form.onsubmit = async (event) => {
+          event.preventDefault();
+          const button = form.querySelector('button');
+          const status = document.getElementById('light-wrong-status');
+          button.disabled = true;
+          try {
+            const res = await fetch(base);
+            const attempts = await res.json();
+            if (!res.ok) throw new Error(attempts.error);
+            const attempt = attempts.find((a) => a.id === attemptId);
+            if (!attempt) throw new Error('Old Attempt no longer exists');
+            const saved = await fetch(`${base}/${encodeURIComponent(attemptId)}`, {
+              method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ wrongPaths: [...attempt.wrongPaths, {
+                description: document.getElementById('light-description').value,
+                whyItFails: document.getElementById('light-why').value,
+              }] }),
+            });
+            if (!saved.ok) throw new Error((await saved.json()).error);
+            status.textContent = 'Wrong Path saved. Your Light Session is enough for today.';
+            form.hidden = true;
+          } catch (err) {
+            status.textContent = err.message;
+            button.disabled = false;
+          }
+        };
+      })();
+    </script>
+  </section>
   <section id="past"></section>
   <script>
     const id = new URLSearchParams(location.search).get('id');

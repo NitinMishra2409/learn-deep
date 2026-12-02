@@ -19,7 +19,7 @@ export async function loadProgress(root) {
       if (err.code !== 'ENOENT') throw new Error(`data/progress/${track.id}.json: ${err.message}`);
     }
   }
-  return { topics: topicStatuses(tracks, progress), problems };
+  return { topics: topicStatuses(tracks, progress), problems, tracks, progress };
 }
 
 // GET /api/progress, and refuses every /api/problems/<id> route while the
