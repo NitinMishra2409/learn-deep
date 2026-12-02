@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>learn-deep</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    .errors { background: #fee; border: 1px solid #c33; padding: 0.5rem 1rem; }
+    .tracks { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; }
+    .track { border: 1px solid #ccc; border-radius: 6px; padding: 0 1rem; }
+  </style>
+</head>
+<body>
+  <h1>learn-deep</h1>
+  <div id="errors"></div>
+  <div id="tracks" class="tracks">Loading…</div>
+  <script>
+    const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+
+    fetch('/api/tracks').then((res) => res.json()).then(({ tracks, errors }) => {
+      if (errors.length) {
+        const box = document.getElementById('errors');
+        box.className = 'errors';
+        box.append(el('strong', 'Some content files have problems and were skipped:'));
+        const list = box.appendChild(el('ul'));
+        for (const message of errors) list.append(el('li', message));
+      }
+      const root = document.getElementById('tracks');
+      root.replaceChildren();
+      if (!tracks.length) root.append(el('p', 'No Tracks yet. Add a folder under content/.'));
+      for (const track of tracks) {
+        const card = root.appendChild(el('section'));
+        card.className = 'track';
+        card.append(el('h2', track.title));
+        const list = card.appendChild(el('ol'));
+        for (const topic of track.topics) list.append(el('li', topic.title));
+      }
+    });
+  </script>
+</body>
+</html>

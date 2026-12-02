@@ -1,0 +1,12 @@
+# Secrets (Ask API keys)
+.env
+
+# Temp build output (e.g. compiled C++ runs)
+tmp/
+build/
+
+# Throwaway Dev Tools practice folders
+practice/
+
+node_modules/
+.DS_Store

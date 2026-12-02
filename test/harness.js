@@ -1,0 +1,21 @@
+import { cp, mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer } from '../src/server.js';
+
+// Starts the server on a fresh temp copy of test/fixture (content/ + data/).
+// Tests may add or break files under `root`; no other test sees it.
+export async function startServer() {
+  const root = await mkdtemp(join(tmpdir(), 'learn-deep-'));
+  await cp(new URL('./fixture', import.meta.url), root, { recursive: true });
+  const server = createServer(root);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  return {
+    root,
+    url,
+    get: (path) => fetch(url + path),
+    getJson: async (path) => (await fetch(url + path)).json(),
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
