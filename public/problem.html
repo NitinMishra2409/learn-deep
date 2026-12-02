@@ -16,11 +16,15 @@
     .error { color: #c33; }
     .photos img { max-width: 100%; max-height: 20rem; display: block; margin: 0.5rem 0; }
     details { border: 1px solid #ccc; border-radius: 6px; padding: 0.5rem 1rem; margin: 0.5rem 0; }
+    .kind-box { border: 1px solid #ddd; border-radius: 6px; padding: 0.75rem 1rem; margin: 1rem 0; background: #fafafa; }
+    .kind-box input[type="url"] { width: 100%; box-sizing: border-box; font: inherit; padding: 0.35rem 0.5rem; margin: 0.25rem 0 0.5rem; }
+    .kind-box code { background: #eee; padding: 0.15rem 0.35rem; border-radius: 4px; word-break: break-all; }
   </style>
 </head>
 <body>
   <p><a href="/">← Tracks</a></p>
   <main id="problem">Loading…</main>
+  <section id="practice"></section>
   <section id="attempt"></section>
   <section id="solution">
     <h2>Reference solution</h2>
@@ -44,6 +48,7 @@
     }
 
     // Saves run one at a time, in order, so the file always ends with the latest text.
+    let currentProblem;
     let attempt;
     let maths = false; // `math` Problems: steps in plain text, a Wrong Path is a wrong step
     let saving = Promise.resolve();
@@ -84,19 +89,124 @@
       return [label, box];
     }
 
+    // --- Project & drill Problem helpers ---
+    function wrongPathLabels() {
+      if (currentProblem?.kind === 'project') {
+        return { desc: 'What I assumed', why: 'Why it broke', labeled: true };
+      }
+      if (currentProblem?.kind === 'drill') {
+        return { desc: 'Command I ran', why: 'Why it was wrong', labeled: true };
+      }
+      if (maths) {
+        return { desc: 'The wrong step', why: 'Why it fails', whyPlaceholder: 'Why the step is wrong (e.g. try x = 1) — required', labeled: false };
+      }
+      return {
+        desc: 'The approach (or wrong step / wrong command / bug)',
+        why: 'Why it fails',
+        whyPlaceholder: 'Why it fails (counter-example, wrong output, too slow) — required',
+        labeled: false,
+      };
+    }
+
+    function safeGitHubLink(url) {
+      if (typeof url !== 'string' || !/^https:\/\/github\.com\//.test(url)) return null;
+      return el('a', url, { href: url, target: '_blank', rel: 'noopener noreferrer' });
+    }
+
+    function renderProjectRepo(container, a, editable) {
+      if (currentProblem?.kind !== 'project') return;
+      if (!editable) {
+        const link = safeGitHubLink(a.repoUrl);
+        if (link) {
+          const p = el('p');
+          p.append(link);
+          container.append(el('strong', 'GitHub repo'), p);
+        }
+        return;
+      }
+      const box = container.appendChild(el('div', '', { className: 'kind-box' }));
+      box.append(el('label', 'Public GitHub repo', { htmlFor: 'repoUrl' }));
+      const linkLine = box.appendChild(el('p'));
+      const renderLink = (url) => {
+        const link = safeGitHubLink(url);
+        if (link) linkLine.replaceChildren('Linked repo: ', link);
+        else linkLine.replaceChildren();
+      };
+      renderLink(a.repoUrl);
+      const input = el('input', '', {
+        id: 'repoUrl', type: 'url', value: a.repoUrl ?? '', placeholder: 'https://github.com/owner/repo',
+      });
+      const btn = el('button', 'Save repo link', { type: 'button' });
+      const msg = el('span', '');
+      btn.addEventListener('click', async () => {
+        msg.textContent = ' Saving…';
+        msg.className = '';
+        try {
+          attempt = await api('PUT', `/attempts/${attempt.id}/repo`, { repoUrl: input.value.trim() });
+          input.value = attempt.repoUrl ?? '';
+          renderLink(attempt.repoUrl);
+          msg.textContent = ' Saved';
+        } catch (err) {
+          msg.textContent = ` ${err.message}`;
+          msg.className = 'error';
+        }
+      });
+      box.append(input, btn, msg);
+    }
+
+    function renderDrillPractice(problem) {
+      const root = document.getElementById('practice');
+      root.replaceChildren();
+      if (problem.kind !== 'drill') return;
+      const box = root.appendChild(el('div', '', { className: 'kind-box' }));
+      box.append(el('h2', 'Practice folder'));
+      const btn = el('button', 'Create fresh practice folder', { type: 'button' });
+      const out = el('div');
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        out.replaceChildren(el('p', 'Creating practice folder…'));
+        try {
+          const created = await api('POST', '/practice');
+          const p = el('p');
+          p.append('Folder ready: ', el('code', created.path));
+          const cd = el('p');
+          cd.append('Run: ', el('code', `cd "${created.path}"`));
+          const items = [p, cd];
+          if (created.gitInit) items.push(el('p', 'Initialized as a fresh git repository.'));
+          out.replaceChildren(...items);
+        } catch (err) {
+          out.replaceChildren(el('p', err.message, { className: 'error' }));
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      const note = el('p');
+      note.append(
+        'Need a remote, pull requests or collaboration? See ',
+        el('a', 'gitea/README.md', { href: '/gitea/README.md', target: '_blank', rel: 'noopener noreferrer' }),
+        ' for the local Gitea setup.',
+      );
+      box.append(btn, out, note);
+    }
+
     function renderAttempt() {
       const root = document.getElementById('attempt');
+      const labels = wrongPathLabels();
       root.replaceChildren(el('h2', 'Your Attempt'), el('span', 'Saved', { id: 'save-status' }));
+      renderProjectRepo(root, attempt, true);
       root.append(...textField('firstIdea', maths ? 'First Idea (steps in plain text, e.g. x^2 + 2x, before any hint)' : 'First Idea (before any hint)', attempt.firstIdea));
 
       root.append(el('label', 'Wrong Paths'));
       for (const w of attempt.wrongPaths) {
         const item = root.appendChild(el('div', '', { className: 'item' }));
-        item.append(el('div', w.description), el('div', `Why it fails: ${w.whyItFails}`));
+        item.append(
+          el('div', labels.labeled ? `${labels.desc}: ${w.description}` : w.description),
+          el('div', `${labels.why}: ${w.whyItFails}`),
+        );
       }
       const addWrong = root.appendChild(el('div', '', { className: 'add' }));
-      const desc = el('textarea', '', { placeholder: maths ? 'The wrong step' : 'The approach (or wrong step / wrong command / bug)' });
-      const why = el('textarea', '', { placeholder: maths ? 'Why the step is wrong (e.g. try x = 1) — required' : 'Why it fails (counter-example, wrong output, too slow) — required' });
+      const desc = el('textarea', '', { placeholder: labels.desc });
+      const why = el('textarea', '', { placeholder: labels.whyPlaceholder ?? `${labels.why} — required` });
       const addWrongBtn = el('button', 'Add Wrong Path', { disabled: true });
       why.addEventListener('input', () => { addWrongBtn.disabled = !why.value.trim(); });
       addWrongBtn.addEventListener('click', async () => {
@@ -104,7 +214,8 @@
         await save({ wrongPaths: [...attempt.wrongPaths, { description: desc.value, whyItFails: why.value }] });
         renderAttempt();
       });
-      addWrong.append(desc, why, addWrongBtn);
+      if (labels.labeled) addWrong.append(el('label', labels.desc), desc, el('label', `${labels.why} (required)`), why, addWrongBtn);
+      else addWrong.append(desc, why, addWrongBtn);
 
       root.append(...textField('workingApproach', maths ? 'Working steps' : 'Working approach', attempt.workingApproach));
 
@@ -143,13 +254,18 @@
 
     function renderPast(attempts) {
       const root = document.getElementById('past');
+      const labels = wrongPathLabels();
       root.replaceChildren(el('h2', 'Past Attempts'));
       if (!attempts.length) root.append(el('p', 'None yet.'));
       for (const a of attempts) {
         const box = root.appendChild(el('details'));
         box.append(el('summary', `${new Date(a.createdAt).toLocaleString()} · ${a.wrongPaths.length} Wrong Path(s)`));
+        renderProjectRepo(box, a, false);
         box.append(el('strong', 'First Idea'), el('p', a.firstIdea));
-        for (const w of a.wrongPaths) box.append(el('div', `${w.description}\nWhy it fails: ${w.whyItFails}`, { className: 'item' }));
+        for (const w of a.wrongPaths) {
+          const line = labels.labeled ? `${labels.desc}: ${w.description}\n${labels.why}: ${w.whyItFails}` : `${w.description}\n${labels.why}: ${w.whyItFails}`;
+          box.append(el('div', line, { className: 'item' }));
+        }
         box.append(el('strong', 'Working approach'), el('p', a.workingApproach));
         for (const s of a.alternativeSolutions) box.append(el('div', s.description, { className: 'item alt' }));
         box.append(photosBlock(a, false));
@@ -187,6 +303,7 @@
     async function load() {
       try {
         const problem = await api('GET', '');
+        currentProblem = problem;
         document.title = `${problem.title} · learn-deep`;
         maths = problem.kind === 'math';
         document.getElementById('problem').replaceChildren(
@@ -194,6 +311,7 @@
           el('p', `${problem.track} / ${problem.topic} · ${problem.kind}`),
           el('div', problem.statement, { className: 'statement' }),
         );
+        renderDrillPractice(problem);
         const attempts = await api('GET', '/attempts');
         attempt = attempts.find((a) => a.status === 'open');
         attempt ? renderAttempt() : renderStart();
