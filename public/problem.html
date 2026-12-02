@@ -14,6 +14,7 @@
     .add { border: 1px dashed #aaa; padding: 0.5rem; border-radius: 6px; }
     #save-status { color: #666; font-size: 0.9em; }
     .error { color: #c33; }
+    .photos img { max-width: 100%; max-height: 20rem; display: block; margin: 0.5rem 0; }
     details { border: 1px solid #ccc; border-radius: 6px; padding: 0.5rem 1rem; margin: 0.5rem 0; }
   </style>
 </head>
@@ -38,6 +39,7 @@
 
     // Saves run one at a time, in order, so the file always ends with the latest text.
     let attempt;
+    let maths = false; // `math` Problems: steps in plain text, a Wrong Path is a wrong step
     let saving = Promise.resolve();
     function save(fields) {
       const status = document.getElementById('save-status');
@@ -79,7 +81,7 @@
     function renderAttempt() {
       const root = document.getElementById('attempt');
       root.replaceChildren(el('h2', 'Your Attempt'), el('span', 'Saved', { id: 'save-status' }));
-      root.append(...textField('firstIdea', 'First Idea (before any hint)', attempt.firstIdea));
+      root.append(...textField('firstIdea', maths ? 'First Idea (steps in plain text, e.g. x^2 + 2x, before any hint)' : 'First Idea (before any hint)', attempt.firstIdea));
 
       root.append(el('label', 'Wrong Paths'));
       for (const w of attempt.wrongPaths) {
@@ -87,8 +89,8 @@
         item.append(el('div', w.description), el('div', `Why it fails: ${w.whyItFails}`));
       }
       const addWrong = root.appendChild(el('div', '', { className: 'add' }));
-      const desc = el('textarea', '', { placeholder: 'The approach (or wrong step / wrong command / bug)' });
-      const why = el('textarea', '', { placeholder: 'Why it fails (counter-example, wrong output, too slow) — required' });
+      const desc = el('textarea', '', { placeholder: maths ? 'The wrong step' : 'The approach (or wrong step / wrong command / bug)' });
+      const why = el('textarea', '', { placeholder: maths ? 'Why the step is wrong (e.g. try x = 1) — required' : 'Why it fails (counter-example, wrong output, too slow) — required' });
       const addWrongBtn = el('button', 'Add Wrong Path', { disabled: true });
       why.addEventListener('input', () => { addWrongBtn.disabled = !why.value.trim(); });
       addWrongBtn.addEventListener('click', async () => {
@@ -98,7 +100,7 @@
       });
       addWrong.append(desc, why, addWrongBtn);
 
-      root.append(...textField('workingApproach', 'Working approach', attempt.workingApproach));
+      root.append(...textField('workingApproach', maths ? 'Working steps' : 'Working approach', attempt.workingApproach));
 
       root.append(el('label', 'Alternative Solutions'));
       for (const s of attempt.alternativeSolutions) root.append(el('div', s.description, { className: 'item alt' }));
@@ -112,6 +114,8 @@
         renderAttempt();
       });
       addAlt.append(alt, addAltBtn);
+
+      root.append(photosBlock(attempt, true));
 
       const finish = root.appendChild(el('p')).appendChild(el('button', 'Finish Attempt'));
       finish.addEventListener('click', async () => {
@@ -142,13 +146,43 @@
         for (const w of a.wrongPaths) box.append(el('div', `${w.description}\nWhy it fails: ${w.whyItFails}`, { className: 'item' }));
         box.append(el('strong', 'Working approach'), el('p', a.workingApproach));
         for (const s of a.alternativeSolutions) box.append(el('div', s.description, { className: 'item alt' }));
+        box.append(photosBlock(a, false));
       }
+    }
+
+    // Photos of paper work on an Attempt (issue #12). `editable` adds the upload control.
+    function photosBlock(a, editable) {
+      const box = el('div', '', { className: 'photos' });
+      if (!a.photos?.length && !editable) return box;
+      box.append(el('label', 'Photos of paper work'));
+      for (const name of a.photos ?? []) {
+        const src = `${base}/attempts/${a.id}/photos/${encodeURIComponent(name)}`;
+        box.appendChild(el('a', '', { href: src, target: '_blank' })).append(el('img', '', { src, alt: name }));
+      }
+      if (!editable) return box;
+      const input = el('input', '', { type: 'file', accept: 'image/jpeg,image/png,image/heic,image/webp' });
+      const status = el('span');
+      input.addEventListener('change', async () => {
+        const file = input.files[0];
+        if (!file) return;
+        status.textContent = 'Uploading…';
+        const type = file.type || (/\.heic$/i.test(file.name) ? 'image/heic' : 'application/octet-stream');
+        const res = await fetch(`${base}/attempts/${a.id}/photos`, { method: 'POST', headers: { 'Content-Type': type }, body: file });
+        const data = await res.json();
+        if (!res.ok) return Object.assign(status, { textContent: `Not uploaded: ${data.error}`, className: 'error' });
+        await flush(); // re-render below must not drop typing still in the debounce window
+        attempt = { ...attempt, photos: data.photos };
+        renderAttempt();
+      });
+      box.append(input, status);
+      return box;
     }
 
     async function load() {
       try {
         const problem = await api('GET', '');
         document.title = `${problem.title} · learn-deep`;
+        maths = problem.kind === 'math';
         document.getElementById('problem').replaceChildren(
           el('h1', problem.title),
           el('p', `${problem.track} / ${problem.topic} · ${problem.kind}`),
