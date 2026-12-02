@@ -9,10 +9,20 @@
     .errors { background: #fee; border: 1px solid #c33; padding: 0.5rem 1rem; }
     .tracks { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; }
     .track { border: 1px solid #ccc; border-radius: 6px; padding: 0 1rem; }
+    .session { border: 1px solid #ccc; border-radius: 6px; padding: 0.5rem 1rem; margin-bottom: 1rem; }
+    .timer { font-size: 2.5rem; font-variant-numeric: tabular-nums; margin: 0.5rem 0; }
   </style>
 </head>
 <body>
   <h1>learn-deep</h1>
+  <section id="session" class="session">
+    <p id="streak"></p>
+    <label>Track <select id="session-track"></select></label>
+    <span id="suggested"></span>
+    <button id="session-start" type="button">Start 25-minute Session</button>
+    <p id="session-timer" class="timer" aria-live="polite" hidden></p>
+    <button id="session-finish" type="button" hidden>Finish Session</button>
+  </section>
   <div id="errors"></div>
   <div id="tracks" class="tracks">Loading…</div>
   <script>
@@ -37,6 +47,65 @@
         for (const topic of track.topics) list.append(el('li', topic.title));
       }
     });
+  </script>
+  <script>
+    // Sessions: streak, today's suggested Track, and the 25-minute timer.
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      let session = null;
+      let tick = null;
+
+      async function refresh() {
+        const [{ tracks }, today] = await Promise.all([
+          fetch('/api/tracks').then((r) => r.json()),
+          fetch('/api/today').then((r) => r.json()),
+        ]);
+        $('streak').textContent = `Streak: ${today.streak} day${today.streak === 1 ? '' : 's'}`;
+        const names = Object.fromEntries(tracks.map((t) => [t.id, t.title]));
+        $('suggested').textContent = today.suggested.length
+          ? `Suggested today: ${today.suggested.map((id) => names[id] ?? id).join(' + ')}` : '';
+        const select = $('session-track');
+        const picked = select.value;
+        select.replaceChildren(...tracks.map((t) => new Option(t.title, t.id)));
+        select.value = picked || today.suggested[0] || tracks[0]?.id || '';
+      }
+
+      function show(running) {
+        $('session-start').hidden = running;
+        $('session-track').disabled = running;
+        $('session-timer').hidden = !running;
+        $('session-finish').hidden = !running;
+      }
+
+      $('session-start').onclick = async () => {
+        const res = await fetch('/api/sessions', {
+          method: 'POST',
+          body: JSON.stringify({ track: $('session-track').value, kind: 'full' }),
+        });
+        if (!res.ok) return alert((await res.json()).error);
+        session = await res.json();
+        const end = Date.now() + 25 * 60 * 1000;
+        const draw = () => {
+          const left = Math.max(0, end - Date.now());
+          const m = Math.floor(left / 60000);
+          const s = Math.floor((left % 60000) / 1000);
+          $('session-timer').textContent = left ? `${m}:${String(s).padStart(2, '0')}` : 'Time is up. Finish when ready.';
+        };
+        draw();
+        tick = setInterval(draw, 1000);
+        show(true);
+      };
+
+      $('session-finish').onclick = async () => {
+        await fetch(`/api/sessions/${session.id}/finish`, { method: 'POST' });
+        clearInterval(tick);
+        session = null;
+        show(false);
+        refresh();
+      };
+
+      refresh();
+    })();
   </script>
 </body>
 </html>

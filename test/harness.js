@@ -5,10 +5,11 @@ import { createServer } from '../src/server.js';
 
 // Starts the server on a fresh temp copy of test/fixture (content/ + data/).
 // Tests may add or break files under `root`; no other test sees it.
-export async function startServer() {
+// `options` go to createServer, e.g. { now } to fix the clock.
+export async function startServer(options) {
   const root = await mkdtemp(join(tmpdir(), 'learn-deep-'));
   await cp(new URL('./fixture', import.meta.url), root, { recursive: true });
-  const server = createServer(root);
+  const server = createServer(root, options);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}`;
   return {
@@ -16,6 +17,7 @@ export async function startServer() {
     url,
     get: (path) => fetch(url + path),
     getJson: async (path) => (await fetch(url + path)).json(),
+    post: (path, body) => fetch(url + path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }
