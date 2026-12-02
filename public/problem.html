@@ -164,5 +164,87 @@
     }
     load();
   </script>
+  <!-- C++ runner (code Problems): editor, run on test cases or custom input. Self-contained. -->
+  <section id="code-runner" hidden>
+    <h2>Code</h2>
+    <style>
+      #code-runner textarea { font-family: ui-monospace, monospace; }
+      #cr-code { min-height: 16rem; }
+      #code-runner pre { background: #f6f6f6; padding: 0.5rem; margin: 0.25rem 0; white-space: pre-wrap; overflow-x: auto; }
+      #code-runner .pass { color: #393; } #code-runner .fail { color: #c33; }
+    </style>
+    <label for="cr-code">C++ (compiled with clang++ -std=c++17 -O2)</label>
+    <textarea id="cr-code" spellcheck="false"></textarea>
+    <p><button id="cr-run">Run test cases</button></p>
+    <label for="cr-input">Custom input</label>
+    <textarea id="cr-input" spellcheck="false"></textarea>
+    <p><button id="cr-run-custom">Run on custom input</button></p>
+    <div id="cr-result" aria-live="polite"></div>
+  </section>
+  <script>
+    (() => {
+      const problemId = new URLSearchParams(location.search).get('id');
+      const url = `/api/problems/${encodeURIComponent(problemId)}`;
+      const $ = (id) => document.getElementById(id);
+      const make = (tag, text, props) => Object.assign(document.createElement(tag), { textContent: text ?? '' }, props);
+      const LABELS = { pass: 'Pass', wrong: 'Wrong answer', 'compile-error': 'Compile error', 'runtime-error': 'Runtime error', timeout: 'Too slow (timeout)', ran: 'Ran' };
+
+      // Tab inserts spaces instead of leaving the editor; Escape then Tab still moves focus.
+      $('cr-code').addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab' || e.shiftKey) return;
+        e.preventDefault();
+        e.target.setRangeText('    ', e.target.selectionStart, e.target.selectionEnd, 'end');
+      });
+
+      async function openAttempt() {
+        const attempts = await (await fetch(`${url}/attempts`)).json();
+        return Array.isArray(attempts) ? attempts.find((a) => a.status === 'open') : undefined;
+      }
+
+      function show(run) {
+        const box = $('cr-result');
+        box.replaceChildren(make('h3', LABELS[run.verdict] ?? run.verdict, { className: run.verdict === 'pass' || run.verdict === 'ran' ? 'pass' : 'fail' }));
+        if (run.verdict === 'compile-error') box.append(make('pre', run.compileOutput));
+        run.cases.forEach((c, i) => {
+          const ok = c.verdict === 'pass' || c.verdict === 'ran';
+          const item = box.appendChild(make('details', '', { open: !ok && !c.hidden }));
+          item.append(make('summary', `Case ${i + 1}${c.hidden ? ' (hidden)' : ''}: ${LABELS[c.verdict] ?? c.verdict}`, { className: ok ? 'pass' : 'fail' }));
+          if (c.hidden) return item.append(make('p', 'Hidden case: its input is not shown.'));
+          item.append(make('strong', 'Input'), make('pre', c.input));
+          if (c.expected !== null) item.append(make('strong', 'Expected'), make('pre', c.expected));
+          item.append(make('strong', 'Your output'), make('pre', c.actual));
+          if (c.error) item.append(make('strong', 'Error'), make('pre', c.error));
+        });
+      }
+
+      async function run(custom) {
+        const buttons = [$('cr-run'), $('cr-run-custom')];
+        buttons.forEach((b) => { b.disabled = true; });
+        $('cr-result').replaceChildren(make('p', 'Compiling and running…'));
+        try {
+          const attempt = await openAttempt();
+          const body = { code: $('cr-code').value, ...(custom && { input: $('cr-input').value }), ...(attempt && { attemptId: attempt.id }) };
+          const res = await fetch(`${url}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error);
+          show(data);
+        } catch (err) {
+          $('cr-result').replaceChildren(make('p', `Run failed: ${err.message}`, { className: 'error' }));
+        } finally {
+          buttons.forEach((b) => { b.disabled = false; });
+        }
+      }
+      $('cr-run').addEventListener('click', () => run(false));
+      $('cr-run-custom').addEventListener('click', () => run(true));
+
+      (async () => {
+        const problem = await (await fetch(url)).json();
+        if (problem.kind !== 'code') return;
+        const last = (await openAttempt())?.runs?.at(-1);
+        $('cr-code').value = last?.code ?? '#include <iostream>\nusing namespace std;\n\nint main() {\n    \n}\n';
+        $('code-runner').hidden = false;
+      })();
+    })();
+  </script>
 </body>
 </html>

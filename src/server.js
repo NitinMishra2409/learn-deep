@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { loadContent } from './content.js';
 import { LearnerError, listAttempts, saveAttempt, startAttempt } from './learner.js';
 import { handleSessions } from './sessions.js';
+import { handleRun } from './runner.js';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
@@ -20,6 +21,7 @@ export function createServer(root, { now = () => new Date() } = {}) {
       if (path.startsWith('/api/sessions') || path === '/api/today') {
         if (await handleSessions(req, res, root, now) !== false) return;
       }
+      if (path.endsWith('/run') && await handleRun(req, res, root) !== false) return;
       if (req.method === 'GET' && path === '/api/tracks') {
         const { tracks, errors } = await loadContent(contentDir);
         return json(res, 200, { tracks, errors });
@@ -27,7 +29,7 @@ export function createServer(root, { now = () => new Date() } = {}) {
       if (req.method === 'GET' && (m = path.match(/^\/api\/problems\/([\w-]+)$/))) {
         const problem = await findProblem(contentDir, m[1]);
         if (!problem) return json(res, 404, { error: `No Problem "${m[1]}"` });
-        const { solution, ...visible } = problem; // the reference solution is never served here
+        const { solution, tests, ...visible } = problem; // the reference solution and test cases are never served here
         return json(res, 200, visible);
       }
       if ((m = path.match(/^\/api\/problems\/([\w-]+)\/attempts(?:\/([\w-]+))?$/))) {
