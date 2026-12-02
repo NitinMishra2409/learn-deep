@@ -1,0 +1,30 @@
+{
+  "title": "Reverse the value, not a line of text",
+  "kind": "code",
+  "statement": "A number display reads its digits backwards, then interprets them as an integer. Reverse the digits of n; zeros that would be at the front of the result disappear.\n\nInput: one integer n, 0 <= n <= 10^12, without leading zeros except 0.\nOutput: the reversed integer and a newline. For n=0 output 0.\nUse arithmetic loops. n%10 extracts the last digit; integer n/10 removes it. A long long holds the inputs and reversed answers here; a 32-bit int may not.\n\nExample\nInput:\n1200\nOutput:\n21\n\nCheckpoint: on paper track remaining input and answer separately for 1002. Test a value whose reverse exceeds 2147483647 before trusting int.\n\nOne 25-minute Session. Write your First Idea before running code. Spend most of the Session tracing tiny inputs and exploring Wrong Paths: record the assumption, a counter-example and WHY it fails. A passing example alone is not evidence. Finish with your working approach and an Alternative Solution in words; do not invent a failed Attempt if your First Idea works.",
+  "solution": "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long n;\n    cin >> n;\n    long long reversed = 0;\n    while (n > 0) {\n        reversed = reversed * 10 + n % 10;\n        n /= 10;\n    }\n    cout << reversed << '\\n';\n}\n\n// Alternative Solution: Count the input digits, then place each extracted digit at its target power of ten; explain the extra bookkeeping.\n",
+  "tests": [
+    {
+      "input": "0\n",
+      "expected": "0\n"
+    },
+    {
+      "input": "1\n",
+      "expected": "1\n"
+    },
+    {
+      "input": "1200\n",
+      "expected": "21\n"
+    },
+    {
+      "input": "1002\n",
+      "expected": "2001\n",
+      "hidden": true
+    },
+    {
+      "input": "2147483647\n",
+      "expected": "7463847412\n",
+      "hidden": true
+    }
+  ]
+}

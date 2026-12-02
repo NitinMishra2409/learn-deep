@@ -1,0 +1,25 @@
+{
+  "title": "Centre a pyramid with spaces",
+  "kind": "code",
+  "statement": "A paper tree must stay centred as it grows wider. Print a solid pyramid of height n: row i has n-i leading spaces followed by 2*i-1 adjacent stars.\n\nInput: one integer n, 0 <= n <= 20.\nOutput: n lines. Use ordinary spaces, never tabs; no trailing spaces. At n=0 print nothing.\n\nExample\nInput:\n3\nOutput:\n  *\n ***\n*****\n\nCheckpoint: copy the example onto squared paper. Mark spaces with dots on paper only. For n=2, predict whether adding one star per row keeps the tree centred.\n\nOne 25-minute Session. Write your First Idea before running code. Spend most of the Session tracing tiny inputs and exploring Wrong Paths: record the assumption, a counter-example and WHY it fails. A passing example alone is not evidence. Finish with your working approach and an Alternative Solution in words; do not invent a failed Attempt if your First Idea works.",
+  "solution": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n;\n    cin >> n;\n    for (int row = 1; row <= n; ++row) {\n        for (int space = 0; space < n - row; ++space) cout << ' ';\n        for (int star = 0; star < 2 * row - 1; ++star) cout << '*';\n        cout << '\\n';\n    }\n}\n\n// Alternative Solution: Scan columns 1 through 2*n-1 and print stars only in the row interval [n-row+1, n+row-1]; stop at its right edge.\n",
+  "tests": [
+    {
+      "input": "1\n",
+      "expected": "*\n"
+    },
+    {
+      "input": "0\n",
+      "expected": ""
+    },
+    {
+      "input": "3\n",
+      "expected": "  *\n ***\n*****\n"
+    },
+    {
+      "input": "4\n",
+      "expected": "   *\n  ***\n *****\n*******\n",
+      "hidden": true
+    }
+  ]
+}

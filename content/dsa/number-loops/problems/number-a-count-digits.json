@@ -1,0 +1,30 @@
+{
+  "title": "Count digits, including zero",
+  "kind": "code",
+  "statement": "A display needs one slot for every digit of a non-negative integer. How many slots does it need? The written number 0 needs one slot too.\n\nInput: one integer n, 0 <= n <= 10^12, written without leading zeros except 0 itself.\nOutput: one integer, the number of decimal digits, followed by a newline.\nUse arithmetic loops; do not convert to a string or use logarithms. In C++ integer division by 10 removes the last digit.\n\nExample\nInput:\n1000\nOutput:\n4\n\nCheckpoint: trace your loop for 0, 1 and 10 before running it. Does the initial answer describe digits actually counted or a special case?\n\nOne 25-minute Session. Write your First Idea before running code. Spend most of the Session tracing tiny inputs and exploring Wrong Paths: record the assumption, a counter-example and WHY it fails. A passing example alone is not evidence. Finish with your working approach and an Alternative Solution in words; do not invent a failed Attempt if your First Idea works.",
+  "solution": "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long n;\n    cin >> n;\n    int digits = 0;\n    // Even zero has a decimal digit, so inspect once before testing again.\n    do {\n        ++digits;\n        n /= 10;\n    } while (n > 0);\n    cout << digits << '\\n';\n}\n\n// Alternative Solution: Handle n=0 explicitly, then count repeated divisions with a while loop.\n",
+  "tests": [
+    {
+      "input": "0\n",
+      "expected": "1\n"
+    },
+    {
+      "input": "1\n",
+      "expected": "1\n"
+    },
+    {
+      "input": "10\n",
+      "expected": "2\n"
+    },
+    {
+      "input": "1000\n",
+      "expected": "4\n",
+      "hidden": true
+    },
+    {
+      "input": "1000000000000\n",
+      "expected": "13\n",
+      "hidden": true
+    }
+  ]
+}

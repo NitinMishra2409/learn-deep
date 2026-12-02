@@ -1,0 +1,48 @@
+{
+  "title": "Git basics",
+  "order": 1,
+  "breadth": [
+    {
+      "problem": "git-a-first-snapshot",
+      "shape": "working files to first commit"
+    },
+    {
+      "problem": "git-b-selective-stage",
+      "shape": "two changed files, one staged"
+    },
+    {
+      "problem": "git-c-undo-commit",
+      "shape": "move HEAD while keeping working changes"
+    },
+    {
+      "problem": "git-d-remove-secret",
+      "shape": "replace an unpushed last commit"
+    },
+    {
+      "problem": "git-e-trace-bug",
+      "shape": "read history without changing it"
+    }
+  ],
+  "depth": [
+    {
+      "id": "three-places",
+      "question": "Explain the working tree, staging area (index) and commit with your profile.txt example. If you edit a file after git add, which version would git commit save? How can you check both differences?"
+    },
+    {
+      "id": "reset-modes",
+      "question": "After two local commits, compare git reset --soft HEAD~1, git reset --mixed HEAD~1 and git reset --hard HEAD~1. Which preserve file edits, and where do those edits appear? Why is --hard wrong for the keep-my-work goal?"
+    },
+    {
+      "id": "secret-history",
+      "question": "Why does deleting a password file in a new commit leave the password in history? Why does amending the last commit still not make a real password safe, especially after a push?"
+    },
+    {
+      "id": "history-evidence",
+      "question": "Why does the newest commit that mentions a file not necessarily introduce a bug? In a git log -p diff, distinguish context lines, removed lines and added lines."
+    },
+    {
+      "id": "status-codes",
+      "question": "After staging a file and then editing it again, git status --short can show MM. What do the first and second columns mean? How do ?? and an unstaged modification differ?"
+    }
+  ]
+}

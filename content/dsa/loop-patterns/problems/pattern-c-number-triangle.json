@@ -1,0 +1,25 @@
+{
+  "title": "Restart the numbers on each row",
+  "kind": "code",
+  "statement": "A seating plan numbers each row from seat 1 again. Row i must contain the integers 1 through i.\n\nInput: one integer n, 0 <= n <= 9.\nOutput: n rows. Separate adjacent integers with exactly one space, with no leading or trailing spaces. At n=0 print nothing.\n\nExample\nInput:\n3\nOutput:\n1\n1 2\n1 2 3\n\nCheckpoint: does your next row restart at 1, or carry on from the previous row? Write both predicted outputs for n=3 and explain which matches this seating plan.\n\nOne 25-minute Session. Write your First Idea before running code. Spend most of the Session tracing tiny inputs and exploring Wrong Paths: record the assumption, a counter-example and WHY it fails. A passing example alone is not evidence. Finish with your working approach and an Alternative Solution in words; do not invent a failed Attempt if your First Idea works.",
+  "solution": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n;\n    cin >> n;\n    for (int row = 1; row <= n; ++row) {\n        for (int col = 1; col <= row; ++col) {\n            if (col > 1) cout << ' ';\n            cout << col;\n        }\n        cout << '\\n';\n    }\n}\n\n// Alternative Solution: Use a zero-based column and print col+1; decide where to place separators before printing.\n",
+  "tests": [
+    {
+      "input": "1\n",
+      "expected": "1\n"
+    },
+    {
+      "input": "0\n",
+      "expected": ""
+    },
+    {
+      "input": "3\n",
+      "expected": "1\n1 2\n1 2 3\n"
+    },
+    {
+      "input": "4\n",
+      "expected": "1\n1 2\n1 2 3\n1 2 3 4\n",
+      "hidden": true
+    }
+  ]
+}

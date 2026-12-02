@@ -1,0 +1,26 @@
+{
+  "title": "Fresh Problem: a multiplication grid",
+  "kind": "code",
+  "statement": "A shop wants a tiny quantity-by-price table. Cell (row, column), counting from 1, contains row*column. Print the full n by n grid.\n\nInput: one integer n, 0 <= n <= 9.\nOutput: n rows with exactly one space between numbers, no leading or trailing spaces. At n=0 print nothing.\n\nExample\nInput:\n3\nOutput:\n1 2 3\n2 4 6\n3 6 9\n\nThis Fresh Problem is for a Mastered Topic. Predict the bottom-right cell for n=4 and test a row beyond the first; copying the column number can look right on row 1.\n\nOne 25-minute Session. Write your First Idea before running code. Spend most of the Session tracing tiny inputs and exploring Wrong Paths: record the assumption, a counter-example and WHY it fails. A passing example alone is not evidence. Finish with your working approach and an Alternative Solution in words; do not invent a failed Attempt if your First Idea works.",
+  "solution": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n;\n    cin >> n;\n    for (int row = 1; row <= n; ++row) {\n        for (int col = 1; col <= n; ++col) {\n            if (col > 1) cout << ' ';\n            cout << row * col;\n        }\n        cout << '\\n';\n    }\n}\n\n// Alternative Solution: For row r, start at r and repeatedly add r to generate its n entries.\n",
+  "tests": [
+    {
+      "input": "1\n",
+      "expected": "1\n"
+    },
+    {
+      "input": "0\n",
+      "expected": ""
+    },
+    {
+      "input": "3\n",
+      "expected": "1 2 3\n2 4 6\n3 6 9\n"
+    },
+    {
+      "input": "4\n",
+      "expected": "1 2 3 4\n2 4 6 8\n3 6 9 12\n4 8 12 16\n",
+      "hidden": true
+    }
+  ],
+  "fresh": true
+}

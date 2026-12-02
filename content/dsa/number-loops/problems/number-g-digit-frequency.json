@@ -1,0 +1,31 @@
+{
+  "title": "Fresh Problem: count one chosen digit",
+  "kind": "code",
+  "statement": "A printer reports how often one chosen digit appears in a number. Count occurrences of d in the decimal representation of n, including interior zeros. The representation of 0 contains one zero.\n\nInput: two integers n and d separated by a space; 0 <= n <= 10^12 and 0 <= d <= 9. n has no leading zeros except 0.\nOutput: the occurrence count and a newline.\nUse arithmetic loops, not strings.\n\nExample\nInput:\n10020 0\nOutput:\n3\n\nThis Fresh Problem is for a Mastered Topic. Predict both 0 0 and 0 7. What happens if you stop extracting digits whenever the current digit is zero?\n\nOne 25-minute Session. Write your First Idea before running code. Spend most of the Session tracing tiny inputs and exploring Wrong Paths: record the assumption, a counter-example and WHY it fails. A passing example alone is not evidence. Finish with your working approach and an Alternative Solution in words; do not invent a failed Attempt if your First Idea works.",
+  "solution": "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long n;\n    int d;\n    cin >> n >> d;\n    int count = 0;\n    do {\n        if (n % 10 == d) ++count;\n        n /= 10;\n    } while (n > 0);\n    cout << count << '\\n';\n}\n\n// Alternative Solution: Special-case n=0, then inspect digits in a while loop and increment only on equality.\n",
+  "tests": [
+    {
+      "input": "0 0\n",
+      "expected": "1\n"
+    },
+    {
+      "input": "0 7\n",
+      "expected": "0\n"
+    },
+    {
+      "input": "1 1\n",
+      "expected": "1\n"
+    },
+    {
+      "input": "10020 0\n",
+      "expected": "3\n",
+      "hidden": true
+    },
+    {
+      "input": "1000000000000 0\n",
+      "expected": "12\n",
+      "hidden": true
+    }
+  ],
+  "fresh": true
+}

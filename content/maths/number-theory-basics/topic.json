@@ -1,0 +1,44 @@
+{
+  "title": "Number theory basics and semester starting map",
+  "order": 1,
+  "breadth": [
+    {
+      "problem": "math-b-divisibility",
+      "shape": "exact groups and zero"
+    },
+    {
+      "problem": "math-c-primes",
+      "shape": "classification with a stopping argument"
+    },
+    {
+      "problem": "math-d-gcd",
+      "shape": "largest shared unit"
+    },
+    {
+      "problem": "math-e-lcm",
+      "shape": "first shared multiple"
+    }
+  ],
+  "depth": [
+    {
+      "id": "divides-direction",
+      "question": "In d | n, which number is the divisor? Give an example where d | n is true but n | d is false. Under our positive-divisor convention, why is d | 0 true for every positive d?"
+    },
+    {
+      "id": "one-not-prime",
+      "question": "Why is 1 neither prime nor composite? Use the number of positive divisors, rather than a memorised exception. Why is 0 not prime either?"
+    },
+    {
+      "id": "square-root-bound",
+      "question": "If a*b=n and both a and b were greater than sqrt(n), what contradiction follows? Why must a prime check include equality at the square-root boundary?"
+    },
+    {
+      "id": "gcd-remainder",
+      "question": "Explain why a common divisor of 48 and 18 must divide 48-2*18. Show the reverse direction too. Why is the last nonzero remainder the gcd?"
+    },
+    {
+      "id": "gcd-lcm-confusion",
+      "question": "For 12 and 18, why is 6 the greatest common divisor but not a common multiple? Why is multiplying 12*18 a shared multiple without being the least one?"
+    }
+  ]
+}

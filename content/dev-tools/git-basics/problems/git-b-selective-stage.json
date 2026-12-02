@@ -1,0 +1,13 @@
+{
+  "title": "Stage one of two changed files",
+  "kind": "drill",
+  "statement": "One 25-minute Session in a disposable practice folder. Click 'Create fresh practice folder', then cd to the returned path; never use your real project for these commands. The app seeds the listed files and runs git init, but creates NO commits.\nGit is local here; no remote, push or login is needed. If Git needs an identity, configure it only inside this practice repository:\ngit config user.name \"Learner\"\ngit config user.email \"learner@example.invalid\"\n\nPreparation (run these commands exactly, then begin your First Idea)\ngit add profile.txt notes.txt\ngit commit -m \"Save starting files\"\nprintf 'Learning HTML now\\n' >> profile.txt\nprintf 'Try a dark theme later\\n' >> notes.txt\n\nScenario\nBoth tracked files are now modified. Only profile.txt belongs in your next snapshot. You are choosing the staging area, not committing yet.\n\nGoal\nStage the profile.txt change. Keep the notes.txt change on disk but unstaged. Do not commit.\n\nHow to verify\ngit diff --cached --name-only must print only profile.txt.\ngit diff --name-only must print only notes.txt.\ngit status --short should show a modification in the FIRST column for profile.txt and the SECOND column for notes.txt (M  versus  M).\nRead both files to confirm both added lines are still present.\n\nCheckpoint: if you stage both files and then remove notes.txt from disk, have you removed its staged change? Compare the index with the working tree before choosing a fix.\n\nWrite your First Idea before attempting the goal. Spend most of the Session predicting status/diffs and explaining Wrong Paths, rather than memorising commands. Save evidence from the verification, explain WHY a tempting command fails, and name an Alternative Solution. Use a fresh practice folder if you want to test a destructive idea; do not risk the only copy of your work.",
+  "setup": {
+    "gitInit": true,
+    "files": {
+      "profile.txt": "Name: Learner\n",
+      "notes.txt": "Ideas for later\n"
+    }
+  },
+  "solution": "git add profile.txt\ngit diff --cached\ngit diff\n\nExpected: the cached diff adds \"Learning HTML now\" to profile.txt; the normal diff adds \"Try a dark theme later\" to notes.txt.\nIf you explored git add . as a Wrong Path, recover with git restore --staged notes.txt. This changes the index, leaving the notes.txt edit on disk.\nWHY: git commit would save the index, not your intention and not all current file contents.\nAlternative Solution: git add --patch profile.txt can select individual hunks, useful when one file mixes unrelated changes."
+}

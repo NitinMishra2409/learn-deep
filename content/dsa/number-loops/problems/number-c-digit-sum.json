@@ -1,0 +1,30 @@
+{
+  "title": "Add the digits on a receipt",
+  "kind": "code",
+  "statement": "A receipt code has a checksum equal to the sum of its digits. Compute that sum, including zeros in their positions.\n\nInput: one integer n, 0 <= n <= 10^12, without leading zeros except 0.\nOutput: the digit sum and a newline.\nUse arithmetic loops, not a string. n%10 gives the last digit.\n\nExample\nInput:\n9070\nOutput:\n16\n\nCheckpoint: trace 10 and 9070. If the last digit is zero, does that mean the whole remaining number has no more digits? Compare n>0 with n%10>0 as loop conditions.\n\nOne 25-minute Session. Write your First Idea before running code. Spend most of the Session tracing tiny inputs and exploring Wrong Paths: record the assumption, a counter-example and WHY it fails. A passing example alone is not evidence. Finish with your working approach and an Alternative Solution in words; do not invent a failed Attempt if your First Idea works.",
+  "solution": "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long n;\n    cin >> n;\n    int sum = 0;\n    while (n > 0) {\n        sum += n % 10;\n        n /= 10;\n    }\n    cout << sum << '\\n';\n}\n\n// Alternative Solution: Separate the lowest digit from the prefix using the largest power of ten and work left to right.\n",
+  "tests": [
+    {
+      "input": "0\n",
+      "expected": "0\n"
+    },
+    {
+      "input": "1\n",
+      "expected": "1\n"
+    },
+    {
+      "input": "9070\n",
+      "expected": "16\n"
+    },
+    {
+      "input": "1000000000000\n",
+      "expected": "1\n",
+      "hidden": true
+    },
+    {
+      "input": "999999999999\n",
+      "expected": "108\n",
+      "hidden": true
+    }
+  ]
+}

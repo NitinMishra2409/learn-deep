@@ -1,0 +1,49 @@
+{
+  "title": "Loop patterns",
+  "order": 1,
+  "requires": [],
+  "breadth": [
+    {
+      "problem": "pattern-a-right-triangle",
+      "shape": "growing rows"
+    },
+    {
+      "problem": "pattern-b-inverted-triangle",
+      "shape": "shrinking rows"
+    },
+    {
+      "problem": "pattern-d-centred-pyramid",
+      "shape": "leading spaces and odd widths"
+    },
+    {
+      "problem": "pattern-e-hollow-square",
+      "shape": "border versus interior"
+    },
+    {
+      "problem": "pattern-g-floyd-triangle",
+      "shape": "state carried across rows"
+    }
+  ],
+  "depth": [
+    {
+      "id": "row-bound",
+      "question": "For a triangle with row lengths 1, 2, 3, why must the inner bound change with the row? Trace a fixed bound of n and a bound of i-1 at n=3."
+    },
+    {
+      "id": "empty-pattern",
+      "question": "What should every pattern here print at n=0? Distinguish zero rows from one empty row. Which loop condition accidentally prints something?"
+    },
+    {
+      "id": "pyramid-width",
+      "question": "A centred pyramid at n=4 ends with seven stars. Explain both the leading-space count and star count in each row. Why is printing n spaces in every row wrong?"
+    },
+    {
+      "id": "hollow-overlap",
+      "question": "At n=1, a square cell is on all four borders. Why must it still print only one star? Compare four separate printing if statements with one combined condition."
+    },
+    {
+      "id": "total-characters",
+      "question": "For a right triangle of height n, count stars and newline characters separately. For n=4 verify by hand. Why does the number of loop rows alone underestimate the work?"
+    }
+  ]
+}

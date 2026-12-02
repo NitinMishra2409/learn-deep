@@ -1,0 +1,29 @@
+{
+  "title": "Reject composite numbers without a trillion checks",
+  "kind": "code",
+  "statement": "A club groups n tokens into equal rows. A prime number is an integer greater than 1 with exactly two positive divisors: 1 and itself. Decide whether n is prime.\n\nInput: one integer n, 0 <= n <= 10^12.\nOutput: YES if n is prime, otherwise NO, then a newline.\nUse an arithmetic loop. A divisor d satisfies n%d==0. Aim for at most about sqrt(n) candidate checks; scanning to n-1 will time out on the large hidden case (the runner allows about 2 seconds).\n\nExample\nInput:\n49\nOutput:\nNO\n\nCheckpoint: first write the simple scan you would naturally try. Before coding it, estimate its work for n near 10^12. If n=a*b, can both factors exceed sqrt(n)? Trace 1, 2 and 49 to check your stopping rule.\n\nOne 25-minute Session. Write your First Idea before running code. Spend most of the Session tracing tiny inputs and exploring Wrong Paths: record the assumption, a counter-example and WHY it fails. A passing example alone is not evidence. Finish with your working approach and an Alternative Solution in words; do not invent a failed Attempt if your First Idea works.",
+  "solution": "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long n;\n    cin >> n;\n    if (n < 2) {\n        cout << \"NO\\n\";\n        return 0;\n    }\n    // d <= n/d includes perfect squares and avoids multiplying divisors.\n    for (long long d = 2; d <= n / d; ++d) {\n        if (n % d == 0) {\n            cout << \"NO\\n\";\n            return 0;\n        }\n    }\n    cout << \"YES\\n\";\n}\n\n// Alternative Solution: Reject even numbers except 2, then test only odd divisors through the square root.\n",
+  "tests": [
+    {
+      "input": "0\n",
+      "expected": "NO\n"
+    },
+    {
+      "input": "1\n",
+      "expected": "NO\n"
+    },
+    {
+      "input": "2\n",
+      "expected": "YES\n"
+    },
+    {
+      "input": "49\n",
+      "expected": "NO\n"
+    },
+    {
+      "input": "999999999989\n",
+      "expected": "YES\n",
+      "hidden": true
+    }
+  ]
+}

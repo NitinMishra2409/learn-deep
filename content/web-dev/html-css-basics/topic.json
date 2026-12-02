@@ -1,0 +1,32 @@
+{
+  "title": "HTML and CSS basics",
+  "order": 1,
+  "breadth": [
+    {
+      "problem": "web-personal-profile",
+      "shape": "semantic page, linked stylesheet and narrow layout"
+    }
+  ],
+  "depth": [
+    {
+      "id": "block-inline",
+      "question": "In your profile, compare the boxes of a paragraph and a link. Why does a paragraph normally start on a new line but a link can sit inside a sentence? What changes when the link gets display: block?"
+    },
+    {
+      "id": "margin-collapse",
+      "question": "Experiment on a copy: put two paragraphs one after the other with margin-top: 20px and margin-bottom: 20px, with no padding or borders. Why can the vertical gap be 20px instead of 40px? Does the same rule apply to horizontal margins?"
+    },
+    {
+      "id": "content-box",
+      "question": "A box has width: 300px, padding: 16px and border: 2px solid. What is its total width with the default content-box sizing? How does box-sizing: border-box change that calculation?"
+    },
+    {
+      "id": "stylesheet-path",
+      "question": "If index.html is next to styles.css, why can href=\"/styles.css\" fail when opening the HTML as a local file while href=\"styles.css\" works? How would you check whether the stylesheet loaded?"
+    },
+    {
+      "id": "page-evidence",
+      "question": "Why does a page looking fine in a wide window not prove it works at 320px or using only a keyboard? Name one concrete check for each."
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "title": "Print only the frame",
+  "kind": "code",
+  "statement": "A photo frame has a border but an empty middle. Print an n by n square with * on its border and spaces inside.\n\nInput: one integer n, 0 <= n <= 20.\nOutput: n rows, each exactly n characters before the newline. At n=0 print nothing. At n=1 print a single star.\n\nExample\nInput:\n4\nOutput:\n****\n*  *\n*  *\n****\n\nCheckpoint: draw n=1 and n=2 before n=4. A corner satisfies two border conditions; predict what happens if each condition prints independently.\n\nOne 25-minute Session. Write your First Idea before running code. Spend most of the Session tracing tiny inputs and exploring Wrong Paths: record the assumption, a counter-example and WHY it fails. A passing example alone is not evidence. Finish with your working approach and an Alternative Solution in words; do not invent a failed Attempt if your First Idea works.",
+  "solution": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n;\n    cin >> n;\n    for (int row = 1; row <= n; ++row) {\n        for (int col = 1; col <= n; ++col) {\n            // One cell produces one character, even at a corner.\n            if (row == 1 || row == n || col == 1 || col == n) cout << '*';\n            else cout << ' ';\n        }\n        cout << '\\n';\n    }\n}\n\n// Alternative Solution: Handle the top and bottom rows separately; for each middle row print a star, n-2 spaces and a star, with n=1 treated separately.\n",
+  "tests": [
+    {
+      "input": "1\n",
+      "expected": "*\n"
+    },
+    {
+      "input": "0\n",
+      "expected": ""
+    },
+    {
+      "input": "2\n",
+      "expected": "**\n**\n"
+    },
+    {
+      "input": "4\n",
+      "expected": "****\n*  *\n*  *\n****\n",
+      "hidden": true
+    }
+  ]
+}
