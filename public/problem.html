@@ -59,9 +59,11 @@
       saving = saving.then(() => api('PATCH', `/attempts/${attempt.id}`, fields)).then((saved) => {
         attempt = saved;
         status.textContent = 'Saved';
+        return true;
       }, (err) => {
         status.textContent = `Not saved: ${err.message}`;
         status.className = 'error';
+        return false;
       });
       return saving;
     }
@@ -189,7 +191,7 @@
       box.append(btn, out, note);
     }
 
-    function renderAttempt() {
+    function renderAttempt(draft) {
       const root = document.getElementById('attempt');
       const labels = wrongPathLabels();
       root.replaceChildren(el('h2', 'Your Attempt'), el('span', 'Saved', { id: 'save-status' }));
@@ -203,19 +205,25 @@
           el('div', labels.labeled ? `${labels.desc}: ${w.description}` : w.description),
           el('div', `${labels.why}: ${w.whyItFails}`),
         );
+        item.append(...wrongPathEvidence(w));
       }
       const addWrong = root.appendChild(el('div', '', { className: 'add' }));
       const desc = el('textarea', '', { placeholder: labels.desc });
       const why = el('textarea', '', { placeholder: labels.whyPlaceholder ?? `${labels.why} — required` });
+      if (draft) desc.value = draft.description;
+      why.id = 'wrong-path-why';
+      why.setAttribute('aria-label', labels.why);
+      why.required = true;
       const addWrongBtn = el('button', 'Add Wrong Path', { disabled: true });
       why.addEventListener('input', () => { addWrongBtn.disabled = !why.value.trim(); });
       addWrongBtn.addEventListener('click', async () => {
+        if (!why.value.trim()) return;
         await flush(); // re-render below must not drop typing still in the debounce window
-        await save({ wrongPaths: [...attempt.wrongPaths, { description: desc.value, whyItFails: why.value }] });
-        renderAttempt();
+        const saved = await save({ wrongPaths: [...attempt.wrongPaths, { ...draft, description: desc.value, whyItFails: why.value }] });
+        if (saved) renderAttempt();
       });
-      if (labels.labeled) addWrong.append(el('label', labels.desc), desc, el('label', `${labels.why} (required)`), why, addWrongBtn);
-      else addWrong.append(desc, why, addWrongBtn);
+      if (labels.labeled) addWrong.append(el('label', labels.desc), desc, ...wrongPathEvidence(draft), el('label', `${labels.why} (required)`), why, addWrongBtn);
+      else addWrong.append(desc, ...wrongPathEvidence(draft), why, addWrongBtn);
 
       root.append(...textField('workingApproach', maths ? 'Working steps' : 'Working approach', attempt.workingApproach));
 
@@ -264,7 +272,7 @@
         box.append(el('strong', 'First Idea'), el('p', a.firstIdea));
         for (const w of a.wrongPaths) {
           const line = labels.labeled ? `${labels.desc}: ${w.description}\n${labels.why}: ${w.whyItFails}` : `${w.description}\n${labels.why}: ${w.whyItFails}`;
-          box.append(el('div', line, { className: 'item' }));
+          box.append(el('div', line, { className: 'item' }), ...wrongPathEvidence(w));
         }
         box.append(el('strong', 'Working approach'), el('p', a.workingApproach));
         for (const s of a.alternativeSolutions) box.append(el('div', s.description, { className: 'item alt' }));
@@ -379,14 +387,16 @@
         return Array.isArray(attempts) ? attempts.find((a) => a.status === 'open') : undefined;
       }
 
-      function show(run) {
+      function show(run, code) {
         const box = $('cr-result');
         box.replaceChildren(make('h3', LABELS[run.verdict] ?? run.verdict, { className: run.verdict === 'pass' || run.verdict === 'ran' ? 'pass' : 'fail' }));
         if (run.verdict === 'compile-error') box.append(make('pre', run.compileOutput));
+        if (run.verdict === 'compile-error') box.append(wrongPathButton(code, { verdict: run.verdict, compileOutput: run.compileOutput }));
         run.cases.forEach((c, i) => {
           const ok = c.verdict === 'pass' || c.verdict === 'ran';
           const item = box.appendChild(make('details', '', { open: !ok && !c.hidden }));
           item.append(make('summary', `Case ${i + 1}${c.hidden ? ' (hidden)' : ''}: ${LABELS[c.verdict] ?? c.verdict}`, { className: ok ? 'pass' : 'fail' }));
+          if (['wrong', 'runtime-error', 'timeout'].includes(c.verdict)) item.append(wrongPathButton(code, c));
           if (c.hidden) return item.append(make('p', 'Hidden case: its input is not shown.'));
           item.append(make('strong', 'Input'), make('pre', c.input));
           if (c.expected !== null) item.append(make('strong', 'Expected'), make('pre', c.expected));
@@ -405,7 +415,7 @@
           const res = await fetch(`${url}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error);
-          show(data);
+          show(data, body.code);
         } catch (err) {
           $('cr-result').replaceChildren(make('p', `Run failed: ${err.message}`, { className: 'error' }));
         } finally {
@@ -423,6 +433,40 @@
         $('code-runner').hidden = false;
       })();
     })();
+  </script>
+  <!-- Failing run → Wrong Path draft. Evidence is copied from the run, never the editor's later text. -->
+  <script>
+    function wrongPathEvidence(wrongPath) {
+      const nodes = [];
+      if (wrongPath?.code !== undefined) nodes.push(el('strong', 'Code'), el('pre', wrongPath.code));
+      const c = wrongPath?.failingCase;
+      if (c) {
+        nodes.push(el('strong', `Failing case: ${c.verdict}${c.hidden ? ' (hidden)' : ''}`));
+        for (const [key, label] of [['input', 'Input'], ['expected', 'Expected'], ['actual', 'Your output'], ['error', 'Error'], ['compileOutput', 'Compiler output']]) {
+          if (!c.hidden && c[key] != null) nodes.push(el('div', label), el('pre', c[key]));
+        }
+      }
+      return nodes;
+    }
+
+    function wrongPathButton(code, failingCase) {
+      const button = el('button', 'Create Wrong Path');
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          if (document.getElementById('firstIdea') && !await flush()) return;
+          if (!attempt || attempt.status !== 'open') attempt = await api('POST', '/attempts');
+          const evidence = failingCase.hidden ? { verdict: failingCase.verdict, hidden: true } : { ...failingCase };
+          renderAttempt({ description: `Failing run: ${evidence.verdict}`, code, failingCase: evidence });
+          document.getElementById('wrong-path-why').focus();
+        } catch (err) {
+          button.textContent = `Could not create Wrong Path: ${err.message}. Retry`;
+        } finally {
+          button.disabled = false;
+        }
+      });
+      return button;
+    }
   </script>
   <section id="ask" aria-labelledby="ask-title">
     <h2 id="ask-title">Ask</h2>
