@@ -25,6 +25,43 @@
   </section>
   <div id="errors"></div>
   <div id="tracks" class="tracks">Loading…</div>
+  <section id="mastery">
+    <h2>Topic status</h2>
+    <style>
+      #mastery .locked { color: #777; }
+      #mastery .mastered { color: #393; }
+      #mastery .skill-gap { color: #c33; }
+    </style>
+    <div id="mastery-list">Loading…</div>
+    <script>
+      // Mastery: each Topic's status, Breadth/Depth Check progress and why it is locked.
+      (async () => {
+        const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text ?? '' });
+        const [{ tracks }, progress] = await Promise.all([
+          fetch('/api/tracks').then((r) => r.json()),
+          fetch('/api/progress').then((r) => (r.ok ? r.json() : {})),
+        ]);
+        const root = document.getElementById('mastery-list');
+        root.replaceChildren();
+        if (!progress.topics) return root.append(el('p', 'Could not read Progress files.'));
+        const label = { locked: 'Locked', current: 'Current', mastered: 'Mastered', 'skill-gap': 'Skill Gap' };
+        for (const track of tracks) {
+          root.append(el('h3', track.title));
+          const list = root.appendChild(el('ul'));
+          for (const topic of track.topics) {
+            const s = progress.topics[topic.id];
+            const item = list.appendChild(el('li'));
+            item.className = s.status;
+            item.append(el('strong', `${topic.title}: ${label[s.status]}`));
+            item.append(el('div', `Breadth Check ${s.breadth.passed}/${s.breadth.total}`
+              + (topic.breadth.length ? ` (shapes: ${topic.breadth.map((b) => b.shape).join(', ')})` : '')
+              + ` · Depth Check ${s.depth.passed}/${s.depth.total}`));
+            if (s.lockedBy.length) item.append(el('div', `Locked: ${s.lockedBy.join('; ')}`));
+          }
+        }
+      })();
+    </script>
+  </section>
   <script>
     const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
 

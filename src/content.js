@@ -32,6 +32,13 @@ export async function loadContent(contentDir) {
         report(topicFile, '"requires" must be a list of Topic ids');
         continue;
       }
+      // Mastery checks (see src/mastery.js). Optional; a Topic without them can't be Mastered yet.
+      const { breadth = [], depth = [] } = topic;
+      const listOf = (v, ...fields) => Array.isArray(v) && v.every((x) => x && fields.every((f) => typeof x[f] === 'string'));
+      if (!listOf(breadth, 'problem', 'shape') || !listOf(depth, 'id', 'question')) {
+        report(topicFile, '"breadth" must be a list of { problem, shape } and "depth" a list of { id, question }');
+        continue;
+      }
       const summaries = [];
       for (const file of await jsonFiles(join(contentDir, trackId, topicId, 'problems'))) {
         const problemFile = `${trackId}/${topicId}/problems/${file}`;
@@ -49,7 +56,7 @@ export async function loadContent(contentDir) {
         problems.set(id, { ...problem, id, track: trackId, topic: topicId });
         summaries.push({ id, title: problem.title, kind: problem.kind });
       }
-      topics.push({ id: topicId, title: topic.title, order: topic.order, requires, problems: summaries, file: topicFile });
+      topics.push({ id: topicId, title: topic.title, order: topic.order, requires, breadth, depth, problems: summaries, file: topicFile });
     }
     topics.sort((a, b) => a.order - b.order);
     tracks.push({ id: trackId, title: track.title, weight: track.weight, topics });
