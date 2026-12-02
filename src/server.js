@@ -7,6 +7,8 @@ import { LearnerError, listAttempts, saveAttempt, startAttempt } from './learner
 import { handlePhotos } from './photos.js';
 import { handleSessions } from './sessions.js';
 import { handleLight } from './light.js';
+import { createAsk } from './ask.js';
+import { handleRun } from './runner.js';
 import { handleProgress } from './progress.js';
 import { revealSolution } from './solution.js';
 
@@ -14,11 +16,13 @@ const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
 // `root` holds content/ (Tracks, Topics, Problems) and data/ (learner files).
 // `now` is injectable so tests can fix "today".
-export function createServer(root, { now = () => new Date() } = {}) {
+export function createServer(root, { now = () => new Date(), askFetch } = {}) {
+  const handleAsk = createAsk(root, { now, askFetch });
   const contentDir = join(root, 'content');
   const dataDir = join(root, 'data');
   return http.createServer(async (req, res) => {
     try {
+      if (await handleAsk(req, res) !== false) return;
       const path = new URL(req.url, 'http://localhost').pathname;
       let m;
       if (await handleLight(req, res, root, now) !== false) return;
@@ -27,6 +31,7 @@ export function createServer(root, { now = () => new Date() } = {}) {
       }
       if (await handleProgress(req, res, root) !== false) return;
       if (path.includes('/photos') && await handlePhotos(req, res, dataDir) !== false) return;
+      if (path.endsWith('/run') && await handleRun(req, res, root) !== false) return;
       if (req.method === 'GET' && path === '/api/tracks') {
         const { tracks, errors } = await loadContent(contentDir);
         return json(res, 200, { tracks, errors });
@@ -34,7 +39,7 @@ export function createServer(root, { now = () => new Date() } = {}) {
       if (req.method === 'GET' && (m = path.match(/^\/api\/problems\/([\w-]+)$/))) {
         const problem = await findProblem(contentDir, m[1]);
         if (!problem) return json(res, 404, { error: `No Problem "${m[1]}"` });
-        const { solution, ...visible } = problem; // the reference solution is never served here
+        const { solution, tests, ...visible } = problem; // the reference solution and test cases are never served here
         return json(res, 200, visible);
       }
       if (req.method === 'GET' && (m = path.match(/^\/api\/problems\/([\w-]+)\/solution$/))) return json(res, 200, await revealSolution(root, m[1]));

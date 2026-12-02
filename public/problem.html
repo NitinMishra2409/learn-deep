@@ -273,5 +273,160 @@
     });
     showSolution(false);
   </script>
+  <!-- C++ runner (code Problems): editor, run on test cases or custom input. Self-contained. -->
+  <section id="code-runner" hidden>
+    <h2>Code</h2>
+    <style>
+      #code-runner textarea { font-family: ui-monospace, monospace; }
+      #cr-code { min-height: 16rem; }
+      #code-runner pre { background: #f6f6f6; padding: 0.5rem; margin: 0.25rem 0; white-space: pre-wrap; overflow-x: auto; }
+      #code-runner .pass { color: #393; } #code-runner .fail { color: #c33; }
+    </style>
+    <label for="cr-code">C++ (compiled with clang++ -std=c++17 -O2)</label>
+    <textarea id="cr-code" spellcheck="false"></textarea>
+    <p><button id="cr-run">Run test cases</button></p>
+    <label for="cr-input">Custom input</label>
+    <textarea id="cr-input" spellcheck="false"></textarea>
+    <p><button id="cr-run-custom">Run on custom input</button></p>
+    <div id="cr-result" aria-live="polite"></div>
+  </section>
+  <script>
+    (() => {
+      const problemId = new URLSearchParams(location.search).get('id');
+      const url = `/api/problems/${encodeURIComponent(problemId)}`;
+      const $ = (id) => document.getElementById(id);
+      const make = (tag, text, props) => Object.assign(document.createElement(tag), { textContent: text ?? '' }, props);
+      const LABELS = { pass: 'Pass', wrong: 'Wrong answer', 'compile-error': 'Compile error', 'runtime-error': 'Runtime error', timeout: 'Too slow (timeout)', ran: 'Ran' };
+
+      // Tab inserts spaces instead of leaving the editor; Escape then Tab still moves focus.
+      $('cr-code').addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab' || e.shiftKey) return;
+        e.preventDefault();
+        e.target.setRangeText('    ', e.target.selectionStart, e.target.selectionEnd, 'end');
+      });
+
+      async function openAttempt() {
+        const attempts = await (await fetch(`${url}/attempts`)).json();
+        return Array.isArray(attempts) ? attempts.find((a) => a.status === 'open') : undefined;
+      }
+
+      function show(run) {
+        const box = $('cr-result');
+        box.replaceChildren(make('h3', LABELS[run.verdict] ?? run.verdict, { className: run.verdict === 'pass' || run.verdict === 'ran' ? 'pass' : 'fail' }));
+        if (run.verdict === 'compile-error') box.append(make('pre', run.compileOutput));
+        run.cases.forEach((c, i) => {
+          const ok = c.verdict === 'pass' || c.verdict === 'ran';
+          const item = box.appendChild(make('details', '', { open: !ok && !c.hidden }));
+          item.append(make('summary', `Case ${i + 1}${c.hidden ? ' (hidden)' : ''}: ${LABELS[c.verdict] ?? c.verdict}`, { className: ok ? 'pass' : 'fail' }));
+          if (c.hidden) return item.append(make('p', 'Hidden case: its input is not shown.'));
+          item.append(make('strong', 'Input'), make('pre', c.input));
+          if (c.expected !== null) item.append(make('strong', 'Expected'), make('pre', c.expected));
+          item.append(make('strong', 'Your output'), make('pre', c.actual));
+          if (c.error) item.append(make('strong', 'Error'), make('pre', c.error));
+        });
+      }
+
+      async function run(custom) {
+        const buttons = [$('cr-run'), $('cr-run-custom')];
+        buttons.forEach((b) => { b.disabled = true; });
+        $('cr-result').replaceChildren(make('p', 'Compiling and running…'));
+        try {
+          const attempt = await openAttempt();
+          const body = { code: $('cr-code').value, ...(custom && { input: $('cr-input').value }), ...(attempt && { attemptId: attempt.id }) };
+          const res = await fetch(`${url}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error);
+          show(data);
+        } catch (err) {
+          $('cr-result').replaceChildren(make('p', `Run failed: ${err.message}`, { className: 'error' }));
+        } finally {
+          buttons.forEach((b) => { b.disabled = false; });
+        }
+      }
+      $('cr-run').addEventListener('click', () => run(false));
+      $('cr-run-custom').addEventListener('click', () => run(true));
+
+      (async () => {
+        const problem = await (await fetch(url)).json();
+        if (problem.kind !== 'code') return;
+        const last = (await openAttempt())?.runs?.at(-1);
+        $('cr-code').value = last?.code ?? '#include <iostream>\nusing namespace std;\n\nint main() {\n    \n}\n';
+        $('code-runner').hidden = false;
+      })();
+    })();
+  </script>
+  <section id="ask" aria-labelledby="ask-title">
+    <h2 id="ask-title">Ask</h2>
+    <p>Hints and guiding questions while an Attempt is open; full answers otherwise.</p>
+    <p id="ask-status" role="status">Checking Ask…</p>
+    <div id="ask-history" role="log" aria-label="Ask history" style="white-space: pre-wrap"></div>
+    <form id="ask-form">
+      <label for="ask-question">Your question</label>
+      <textarea id="ask-question" maxlength="8000" required disabled></textarea>
+      <button id="ask-send" disabled>Ask</button>
+    </form>
+  </section>
+  <script>
+    // Self-contained Ask panel; Attempt state is always checked by the server.
+    (() => {
+      const problemId = new URLSearchParams(location.search).get('id');
+      const form = document.getElementById('ask-form');
+      const question = document.getElementById('ask-question');
+      const send = document.getElementById('ask-send');
+      const status = document.getElementById('ask-status');
+      const history = document.getElementById('ask-history');
+      let enabled = false;
+
+      function showExchange(exchange) {
+        const item = document.createElement('p');
+        const mode = exchange.attemptOpen ? 'Hint' : 'Answer';
+        item.textContent = `You: ${exchange.question}\n${mode}: ${exchange.answer}`;
+        history.append(item);
+      }
+
+      async function askApi(path, body) {
+        const res = await fetch(path, body === undefined ? {} : {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || 'Ask is unavailable.');
+        return result;
+      }
+
+      function availability(on) {
+        enabled = on;
+        question.disabled = send.disabled = !on;
+        status.textContent = on ? 'Ask is on.' : 'Ask is off. Add a provider key to .env and restart the server.';
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!enabled || send.disabled || !question.value.trim()) return;
+        question.disabled = send.disabled = true;
+        status.textContent = 'Thinking…';
+        try {
+          const attempts = await askApi(`/api/problems/${encodeURIComponent(problemId)}/attempts`);
+          const open = attempts.find((a) => a.status === 'open');
+          const result = await askApi('/api/ask', { question: question.value, problemId, attemptId: open?.id });
+          availability(result.enabled);
+          if (result.enabled) {
+            showExchange(result.exchange);
+            question.value = '';
+            question.focus();
+            status.textContent = 'Saved.';
+          }
+        } catch (err) {
+          status.textContent = err.message;
+        } finally {
+          question.disabled = send.disabled = !enabled;
+        }
+      });
+
+      askApi(`/api/ask?problemId=${encodeURIComponent(problemId)}`).then((result) => {
+        result.exchanges.forEach(showExchange);
+        availability(result.enabled);
+      }).catch(() => { status.textContent = 'Ask is unavailable. Reload to try again.'; });
+    })();
+  </script>
 </body>
 </html>
