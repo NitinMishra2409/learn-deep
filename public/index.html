@@ -15,6 +15,20 @@
 </head>
 <body>
   <h1>learn-deep</h1>
+  <p id="review-count" role="status">Checking Review…</p>
+  <script>
+    (async () => {
+      const status = document.getElementById('review-count');
+      try {
+        const res = await fetch('/api/review');
+        if (!res.ok) throw new Error('Could not read unreviewed Attempts.');
+        const { count } = await res.json();
+        status.textContent = `${count} Attempts not yet reviewed`;
+      } catch {
+        status.textContent = 'Could not read unreviewed Attempts. Reload to try again.';
+      }
+    })();
+  </script>
   <section id="session" class="session">
     <p id="streak"></p>
     <label>Track <select id="session-track"></select></label>
