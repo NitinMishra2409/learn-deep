@@ -17,6 +17,12 @@ export async function startServer(options) {
     url,
     get: (path) => fetch(url + path),
     getJson: async (path) => (await fetch(url + path)).json(),
+    // Sends `body` as JSON; resolves to the raw Response.
+    request: (method, path, body) => fetch(url + path, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
     post: (path, body) => fetch(url + path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
     close: () => new Promise((resolve) => server.close(resolve)),
   };

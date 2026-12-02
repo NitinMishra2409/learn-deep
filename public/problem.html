@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Problem · learn-deep</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    .statement { white-space: pre-wrap; background: #f6f6f6; padding: 0.75rem 1rem; border-radius: 6px; }
+    textarea { width: 100%; box-sizing: border-box; min-height: 4rem; font: inherit; }
+    label { display: block; font-weight: 600; margin-top: 1rem; }
+    .item { border-left: 3px solid #c33; padding: 0 0.75rem; margin: 0.5rem 0; white-space: pre-wrap; }
+    .item.alt { border-color: #393; }
+    .add { border: 1px dashed #aaa; padding: 0.5rem; border-radius: 6px; }
+    #save-status { color: #666; font-size: 0.9em; }
+    .error { color: #c33; }
+    details { border: 1px solid #ccc; border-radius: 6px; padding: 0.5rem 1rem; margin: 0.5rem 0; }
+  </style>
+</head>
+<body>
+  <p><a href="/">← Tracks</a></p>
+  <main id="problem">Loading…</main>
+  <section id="attempt"></section>
+  <section id="past"></section>
+  <script>
+    const id = new URLSearchParams(location.search).get('id');
+    const base = `/api/problems/${encodeURIComponent(id)}`;
+    const el = (tag, text, props) => Object.assign(document.createElement(tag), { textContent: text ?? '' }, props);
+
+    async function api(method, path, body) {
+      const res = await fetch(base + path, {
+        method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), keepalive: true,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      return data;
+    }
+
+    // Saves run one at a time, in order, so the file always ends with the latest text.
+    let attempt;
+    let saving = Promise.resolve();
+    function save(fields) {
+      const status = document.getElementById('save-status');
+      status.textContent = 'Saving…';
+      status.className = '';
+      saving = saving.then(() => api('PATCH', `/attempts/${attempt.id}`, fields)).then((saved) => {
+        attempt = saved;
+        status.textContent = 'Saved';
+      }, (err) => {
+        status.textContent = `Not saved: ${err.message}`;
+        status.className = 'error';
+      });
+      return saving;
+    }
+
+    let timer = null;
+    function flush() {
+      clearTimeout(timer);
+      timer = null;
+      return save({
+        firstIdea: document.getElementById('firstIdea').value,
+        workingApproach: document.getElementById('workingApproach').value,
+      });
+    }
+    function autosave() {
+      clearTimeout(timer);
+      timer = setTimeout(flush, 500);
+    }
+    // Save unsaved typing right away when the tab is hidden or closed.
+    addEventListener('visibilitychange', () => { if (document.hidden && timer) flush(); });
+
+    function textField(name, labelText, value) {
+      const label = el('label', labelText, { htmlFor: name });
+      const box = el('textarea', '', { id: name, value });
+      box.addEventListener('input', autosave);
+      return [label, box];
+    }
+
+    function renderAttempt() {
+      const root = document.getElementById('attempt');
+      root.replaceChildren(el('h2', 'Your Attempt'), el('span', 'Saved', { id: 'save-status' }));
+      root.append(...textField('firstIdea', 'First Idea (before any hint)', attempt.firstIdea));
+
+      root.append(el('label', 'Wrong Paths'));
+      for (const w of attempt.wrongPaths) {
+        const item = root.appendChild(el('div', '', { className: 'item' }));
+        item.append(el('div', w.description), el('div', `Why it fails: ${w.whyItFails}`));
+      }
+      const addWrong = root.appendChild(el('div', '', { className: 'add' }));
+      const desc = el('textarea', '', { placeholder: 'The approach (or wrong step / wrong command / bug)' });
+      const why = el('textarea', '', { placeholder: 'Why it fails (counter-example, wrong output, too slow) — required' });
+      const addWrongBtn = el('button', 'Add Wrong Path', { disabled: true });
+      why.addEventListener('input', () => { addWrongBtn.disabled = !why.value.trim(); });
+      addWrongBtn.addEventListener('click', async () => {
+        await flush(); // re-render below must not drop typing still in the debounce window
+        await save({ wrongPaths: [...attempt.wrongPaths, { description: desc.value, whyItFails: why.value }] });
+        renderAttempt();
+      });
+      addWrong.append(desc, why, addWrongBtn);
+
+      root.append(...textField('workingApproach', 'Working approach', attempt.workingApproach));
+
+      root.append(el('label', 'Alternative Solutions'));
+      for (const s of attempt.alternativeSolutions) root.append(el('div', s.description, { className: 'item alt' }));
+      const addAlt = root.appendChild(el('div', '', { className: 'add' }));
+      const alt = el('textarea', '', { placeholder: 'A second, different correct approach' });
+      const addAltBtn = el('button', 'Add Alternative Solution');
+      addAltBtn.addEventListener('click', async () => {
+        if (!alt.value.trim()) return;
+        await flush();
+        await save({ alternativeSolutions: [...attempt.alternativeSolutions, { description: alt.value }] });
+        renderAttempt();
+      });
+      addAlt.append(alt, addAltBtn);
+
+      const finish = root.appendChild(el('p')).appendChild(el('button', 'Finish Attempt'));
+      finish.addEventListener('click', async () => {
+        await flush();
+        await save({ status: 'closed' });
+        load();
+      });
+    }
+
+    function renderStart() {
+      const root = document.getElementById('attempt');
+      const start = el('button', 'Start Attempt');
+      start.addEventListener('click', async () => {
+        attempt = await api('POST', '/attempts');
+        renderAttempt();
+      });
+      root.replaceChildren(el('h2', 'Your Attempt'), start);
+    }
+
+    function renderPast(attempts) {
+      const root = document.getElementById('past');
+      root.replaceChildren(el('h2', 'Past Attempts'));
+      if (!attempts.length) root.append(el('p', 'None yet.'));
+      for (const a of attempts) {
+        const box = root.appendChild(el('details'));
+        box.append(el('summary', `${new Date(a.createdAt).toLocaleString()} · ${a.wrongPaths.length} Wrong Path(s)`));
+        box.append(el('strong', 'First Idea'), el('p', a.firstIdea));
+        for (const w of a.wrongPaths) box.append(el('div', `${w.description}\nWhy it fails: ${w.whyItFails}`, { className: 'item' }));
+        box.append(el('strong', 'Working approach'), el('p', a.workingApproach));
+        for (const s of a.alternativeSolutions) box.append(el('div', s.description, { className: 'item alt' }));
+      }
+    }
+
+    async function load() {
+      try {
+        const problem = await api('GET', '');
+        document.title = `${problem.title} · learn-deep`;
+        document.getElementById('problem').replaceChildren(
+          el('h1', problem.title),
+          el('p', `${problem.track} / ${problem.topic} · ${problem.kind}`),
+          el('div', problem.statement, { className: 'statement' }),
+        );
+        const attempts = await api('GET', '/attempts');
+        attempt = attempts.find((a) => a.status === 'open');
+        attempt ? renderAttempt() : renderStart();
+        renderPast(attempts.filter((a) => a.status !== 'open'));
+      } catch (err) {
+        document.getElementById('problem').replaceChildren(el('p', err.message, { className: 'error' }));
+      }
+    }
+    load();
+  </script>
+</body>
+</html>
