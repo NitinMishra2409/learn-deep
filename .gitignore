@@ -13,3 +13,8 @@ node_modules/
 
 # Agent worktrees
 .claude/worktrees/
+
+# Web client build output and Playwright artifacts
+dist/
+test-results/
+playwright-report/

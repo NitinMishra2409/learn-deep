@@ -14,22 +14,30 @@ import { handleProgress } from './progress.js';
 import { handleFresh } from './fresh.js';
 import { revealSolution } from './solution.js';
 import { handleReview } from './review.js';
+import { handleActivity } from './activity.js';
 import { json, readBody } from './http.js';
+import { createSpa } from './spa.js';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
+const builtClientDir = fileURLToPath(new URL('../dist/client', import.meta.url));
 
 // `root` holds content/ (Tracks, Topics, Problems) and data/ (learner files).
 // `now` is injectable so tests can fix "today".
-export function createServer(root, { now = () => new Date(), askFetch, practiceRoot } = {}) {
+// `clientDir` is the built SPA (npm run build); `spaBase` is where it is mounted
+// (see src/spa.js: '/app' next to the legacy pages, '' after the cutover).
+export function createServer(root, { now = () => new Date(), askFetch, practiceRoot, clientDir = builtClientDir, spaBase = '/app' } = {}) {
+  const handleSpa = createSpa({ clientDir, spaBase });
   const handleAsk = createAsk(root, { now, askFetch });
   const contentDir = join(root, 'content');
   const dataDir = join(root, 'data');
   return http.createServer(async (req, res) => {
     try {
       if (await handleAsk(req, res) !== false) return;
+      if (await handleSpa(req, res) !== false) return;
       const path = new URL(req.url, 'http://localhost').pathname;
       let m;
       if (await handleReview(req, res, root) !== false) return;
+      if (await handleActivity(req, res, root) !== false) return;
       if (await handleLight(req, res, root, now) !== false) return;
       if (path.startsWith('/api/sessions') || path === '/api/today') {
         if (await handleSessions(req, res, root, now) !== false) return;

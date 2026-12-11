@@ -54,7 +54,7 @@ export async function loadContent(contentDir) {
           continue;
         }
         problems.set(id, { ...problem, id, track: trackId, topic: topicId });
-        summaries.push({ id, title: problem.title, kind: problem.kind });
+        summaries.push({ id, title: problem.title, kind: problem.kind, ...(typeof problem.batch === 'string' && { batch: problem.batch }) });
       }
       topics.push({ id: topicId, title: topic.title, order: topic.order, requires, breadth, depth, problems: summaries, file: topicFile });
     }

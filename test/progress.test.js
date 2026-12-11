@@ -28,6 +28,7 @@ test('Topic status, check progress and lock reasons come from content plus Progr
   const { topics } = await app.getJson('/api/progress');
   assert.deepEqual(topics.loops, {
     status: 'current', lockedBy: [], breadth: { passed: 1, total: 2 }, depth: { passed: 0, total: 1 },
+    breadthPassed: ['right-triangle'], depthPassed: [],
   });
   assert.equal(topics.arrays.status, 'locked');
   assert.deepEqual(topics.arrays.lockedBy, ['Master "Loop pattern printing" first', 'Master "Number theory" first']);
@@ -73,4 +74,23 @@ test('badly shaped checks in topic.json are reported', async (t) => {
   await write(app.root, 'content/dsa/loops/topic.json', { title: 'Loops', order: 1, breadth: ['right-triangle'] });
   const { errors } = await app.getJson('/api/tracks');
   assert.match(errors[0], /dsa\/loops\/topic\.json.*"breadth"/);
+});
+
+test('Topic status lists which Checks are passed, and /api/tracks exposes a Problem\'s Batch', async (t) => {
+  const app = await startServer();
+  t.after(app.close);
+  await write(app.root, 'content/dsa/loops/topic.json', {
+    title: 'Loop pattern printing', order: 1, requires: [],
+    breadth: [{ problem: 'right-triangle', shape: 'triangle' }, { problem: 'diamond', shape: 'symmetric' }],
+    depth: [{ id: 'why-nested', question: 'Why?' }, { id: 'edge', question: 'n = 0?' }],
+  });
+  await write(app.root, 'content/dsa/loops/problems/diamond.json', { title: 'Diamond', kind: 'code', statement: 'x', batch: '2026-W50' });
+  await write(app.root, 'data/progress/dsa.json', { topics: { loops: { breadthPassed: ['diamond', 'gone'], depthPassed: ['edge'] } } });
+  const { topics } = await app.getJson('/api/progress');
+  assert.deepEqual(topics.loops.breadthPassed, ['diamond']);
+  assert.deepEqual(topics.loops.depthPassed, ['edge']);
+  const { tracks } = await app.getJson('/api/tracks');
+  const problems = tracks[0].topics[0].problems;
+  assert.equal(problems.find((p) => p.id === 'diamond').batch, '2026-W50');
+  assert.equal('batch' in problems.find((p) => p.id === 'right-triangle'), false);
 });

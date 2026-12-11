@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { loadProgress } from './progress.js';
 import { listAttempts, LearnerError, writeJsonAtomic } from './learner.js';
-import { localDate, startSession } from './sessions.js';
+import { localDate, startSessionOrRefuse } from './sessions.js';
 import { json, readBody } from './http.js';
 
 // One file per answer for the tutor to judge in Review. This never writes Progress.
@@ -49,6 +49,6 @@ export async function handleLight(req, res, root, now) {
   }
   task ??= depthTasks[0];
   if (!task) throw new LearnerError(409, 'No small task available for a Light Session yet');
-  const session = await startSession(root, task.track, 'light', now);
-  return json(res, 201, { task, session });
+  const session = await startSessionOrRefuse(res, root, task.track, 'light', now);
+  return session && json(res, 201, { task, session });
 }
