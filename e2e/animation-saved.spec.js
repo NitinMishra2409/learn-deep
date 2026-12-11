@@ -48,3 +48,20 @@ test.describe('Saved Animations', () => {
     expect(saved.title).toBe('Binary search, take 2');
   });
 });
+
+test.describe('Refused Animations', () => {
+  const askFetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: '{"title": "x", "block": "video", "steps": []}' } }] }), { status: 200 });
+  test.use({ appOptions: { setup: (root) => put(root, '.env', 'SARVAM_API_KEY=k\nNVIDIA_API_KEY=test-only-key\n'), askFetch } });
+
+  test('a refusal names what can be animated and says it was logged', async ({ page, goto }) => {
+    await goto('/');
+    await askButton(page).click();
+    await drawer(page).getByRole('button', { name: 'Animate', exact: true }).click();
+    await drawer(page).getByRole('textbox', { name: 'What to animate' }).fill('animate a sunset');
+    await drawer(page).getByRole('button', { name: 'Animate', exact: true }).last().click();
+    await expect(drawer(page)).toContainText("Can't animate this yet.");
+    await expect(drawer(page)).toContainText('call stacks');
+    await expect(drawer(page)).toContainText('logged');
+    await expect(drawer(page)).not.toContainText('works on an array');
+  });
+});
