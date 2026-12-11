@@ -82,6 +82,8 @@ test.describe('unconfigured provider', () => {
     await expect(card).toContainText('ANTHROPIC_API_KEY');
     await expect(drawer(page).getByRole('textbox', { name: 'Your question' })).toBeDisabled();
     await expect(drawer(page).getByRole('button', { name: 'Send question' })).toBeDisabled();
+    // Without an NVIDIA key there is no Animation mode.
+    await expect(drawer(page).getByRole('group', { name: 'Ask or animate' })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(drawer(page)).toBeHidden();
   });
@@ -169,5 +171,54 @@ test.describe('Ask inside a Problem', () => {
     await drawer(page).getByRole('button', { name: 'Send question' }).click();
     await expect(drawer(page).getByRole('log')).toContainText('Stub answer to: Show me the solution');
     expect(s.calls.at(-1).system).toContain('full answers');
+  });
+});
+
+test.describe('Animation mode', () => {
+  const script = {
+    title: 'Binary search for 7',
+    block: 'array',
+    steps: [
+      { array: [1, 3, 5, 7, 9], pointers: { lo: 0, hi: 4, mid: 2 }, highlight: [2], caption: '5 is less than 7, so search right.' },
+      { array: [1, 3, 5, 7, 9], pointers: { lo: 3, hi: 4, mid: 3 }, highlight: [3], caption: 'Found 7 at index 3.' },
+    ],
+  };
+  const calls = [];
+  const askFetch = async (url, options) => {
+    calls.push({ url, model: JSON.parse(options.body).model });
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(script) } }] }), { status: 200 });
+  };
+  test.use({ appOptions: { setup: configured((root) => put(root, '.env', 'SARVAM_API_KEY=k\nNVIDIA_API_KEY=test-only-key\n')), askFetch } });
+
+  test('draws the array with pointers and steps through with buttons, play and arrow keys', async ({ page, goto }) => {
+    await goto('/');
+    await askButton(page).click();
+    await drawer(page).getByRole('button', { name: 'Animate', exact: true }).click();
+    await drawer(page).getByRole('textbox', { name: 'What to animate' }).fill('animate binary search');
+    await drawer(page).getByRole('button', { name: 'Animate', exact: true }).last().click();
+
+    const player = drawer(page).getByRole('region', { name: 'Animation: Binary search for 7' });
+    await expect(player.getByRole('listitem')).toHaveCount(5);
+    await expect(player.getByRole('listitem', { name: 'Index 2: 5, highlighted, mid' })).toBeVisible();
+    await expect(player).toContainText('5 is less than 7, so search right.');
+    await expect(player).toContainText('Step 1 / 2');
+    expect(calls.at(-1)).toEqual({ url: 'https://integrate.api.nvidia.com/v1/chat/completions', model: 'poolside/laguna-xs-2.1' });
+
+    await player.getByRole('button', { name: 'Next step' }).click();
+    await expect(player).toContainText('Found 7 at index 3.');
+    await expect(player).toContainText('Step 2 / 2');
+    await expect(player.getByRole('listitem', { name: 'Index 3: 7, highlighted, lo, mid' })).toBeVisible();
+    await player.getByRole('button', { name: 'Previous step' }).click();
+    await expect(player).toContainText('Step 1 / 2');
+
+    await player.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(player).toContainText('Step 2 / 2');
+    await page.keyboard.press('ArrowLeft');
+    await expect(player).toContainText('Step 1 / 2');
+
+    await player.getByRole('button', { name: 'Play' }).click();
+    await expect(player).toContainText('Step 2 / 2', { timeout: 5000 });
+    await expect(player.getByRole('button', { name: 'Play' })).toBeVisible();
   });
 });

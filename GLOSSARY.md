@@ -17,6 +17,10 @@ One focused study block of about 25 minutes on a single Track. A **Light Session
 ## Ask
 A quick free-form question to the in-platform AI, outside the Attempt flow.
 
+## Animation
+A step-by-step, code-drawn playback of a concept on a small example, with a caption for each step, requested through Ask. While Ask is limited to hints, an Animation shows only the Topic on a generic example, never the Problem's own input.
+_Avoid_: video, visualization, demo
+
 ## Progress
 Where the learner currently stands in each Track: which Topics are finished, which is current. Lets any session resume without the learner re-explaining their background.
 

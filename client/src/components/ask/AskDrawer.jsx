@@ -3,7 +3,8 @@ import { Link2, Mic, Send, Square, X } from 'lucide-react';
 import { Badge, Button, Kbd } from '../../ui/index.jsx';
 import { useStore } from '../../lib/store.js';
 import { requestFirstIdeaFocus, useProblemContext } from '../../state/problemStore.js';
-import { askStore, GENERAL, loadAsk, sendAsk, setAskDraft, setAskOpen, setAskTab, toggleAsk, transcribeAsk } from '../../state/askStore.js';
+import { askStore, GENERAL, loadAsk, sendAnimate, sendAsk, setAskDraft, setAskOpen, setAskTab, setAskView, toggleAsk, transcribeAsk } from '../../state/askStore.js';
+import { AnimationPlayer } from './AnimationPlayer.jsx';
 
 // The global slide-over Ask Drawer. Mounted once in Shell (outside <Routes>), so opening or
 // closing it never unmounts a page: scroll position and unsaved Attempt text are untouched.
@@ -51,7 +52,7 @@ const MODES = {
 function DrawerBody() {
   const id = useId();
   const ctx = useProblemContext();
-  const { tab, contexts, drafts } = useStore(askStore);
+  const { tab, contexts, drafts, view } = useStore(askStore);
   const inProblem = ctx.status === 'ready' && Boolean(ctx.problemId);
   const active = inProblem && tab === 'problem' ? 'problem' : 'general';
   const key = active === 'problem' ? ctx.problemId : GENERAL;
@@ -60,20 +61,22 @@ function DrawerBody() {
   const mode = active === 'problem' ? ctx.askMode : 'full';
   const info = MODES[mode];
   const textRef = useRef(null);
+  const animating = view === 'animate' && Boolean(state.animate);
+  const limit = animating ? 2000 : 8000;
 
   // Opening inside a Problem starts on This Problem; elsewhere there is only General Ask.
   useEffect(() => { setAskTab(inProblem ? 'problem' : 'general'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { loadAsk(key); }, [key]);
 
-  const blocked = state.enabled === false || mode === 'first-idea';
+  const blocked = (animating ? false : state.enabled === false) || mode === 'first-idea';
   const busy = state.pending !== null;
-  const canSend = !blocked && !busy && draft.trim().length > 0 && draft.length <= 8000;
+  const canSend = !blocked && !busy && draft.trim().length > 0 && draft.length <= limit;
 
   useEffect(() => { if (!blocked && state.status === 'ready') textRef.current?.focus(); }, [key, blocked, state.status]);
 
   const submit = (event) => {
     event?.preventDefault();
-    if (canSend) sendAsk(key, draft.trim());
+    if (canSend) (animating ? sendAnimate : sendAsk)(key, draft.trim());
   };
 
   const jump = () => {
@@ -120,6 +123,21 @@ function DrawerBody() {
         <div className="space-y-2 px-4 pt-3">
           <div className="flex flex-wrap items-center gap-2" role="status" aria-label="Ask mode">
             <Badge tone={info.tone}>{info.label}</Badge>
+            {state.animate && (
+              <div role="group" aria-label="Ask or animate" className="ml-auto flex rounded-md border border-line-strong p-0.5">
+                {[['ask', 'Ask'], ['animate', 'Animate']].map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={view === value}
+                    onClick={() => setAskView(value)}
+                    className={`cursor-pointer rounded px-2 py-0.5 text-xs font-medium ${view === value ? 'bg-raised text-fg' : 'text-fg-muted hover:text-fg'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             {mode === 'first-idea' && (
               <Button size="sm" variant="outline" onClick={jump}><Link2 aria-hidden size={13} /> Jump to First Idea</Button>
             )}
@@ -129,8 +147,16 @@ function DrawerBody() {
           </p>
         </div>
 
-        {state.enabled === false && <SetupCard />}
+        {state.enabled === false && !animating && <SetupCard />}
 
+        {animating ? (
+          <div aria-live="polite" className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-3">
+            {state.pending ? <p className="text-sm text-fg-muted">Animating “{state.pending}”…</p>
+              : state.animation?.steps ? <AnimationPlayer animation={state.animation} />
+                : state.animation ? <p className="text-sm">{state.animation.message} Try a concept that works on an array, like binary search or two pointers.</p>
+                  : <p className="text-sm text-fg-muted">Ask for an Animation, for example “animate binary search”. It plays the idea step by step on a small example.</p>}
+          </div>
+        ) : (
         <div role="log" aria-label="Ask exchanges" aria-live="polite" tabIndex={0} className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-3">
           {state.status === 'loading' && <p className="text-sm text-fg-muted">Loading earlier questions…</p>}
           {state.status === 'error' && <p className="text-sm text-fail">Could not load Ask history: {state.error}</p>}
@@ -146,26 +172,27 @@ function DrawerBody() {
             </article>
           )}
         </div>
+        )}
 
         <form onSubmit={submit} className="border-t border-line p-3">
           {state.error && state.status === 'ready' && <p role="alert" className="mb-2 text-sm text-fail">{state.error}</p>}
-          <label htmlFor={`${id}-q`} className="mb-1 block text-sm font-medium">Your question</label>
+          <label htmlFor={`${id}-q`} className="mb-1 block text-sm font-medium">{animating ? 'What to animate' : 'Your question'}</label>
           <textarea
             id={`${id}-q`}
             ref={textRef}
             rows={3}
-            maxLength={8000}
+            maxLength={limit}
             disabled={blocked}
             value={draft}
             onChange={(e) => setAskDraft(key, e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit(e); }}
-            placeholder={blocked ? (state.enabled === false ? 'Ask is not set up yet' : 'Write your First Idea first') : active === 'problem' ? 'Ask about this Problem…' : 'Ask anything…'}
+            placeholder={animating && !blocked ? 'e.g. animate binary search' : blocked ? (state.enabled === false ? 'Ask is not set up yet' : 'Write your First Idea first') : active === 'problem' ? 'Ask about this Problem…' : 'Ask anything…'}
             className="w-full resize-y rounded-md border border-line-strong bg-surface p-2 text-sm text-fg disabled:opacity-60"
           />
           <div className="mt-2 flex items-center gap-2">
             <span className="text-xs text-fg-subtle"><Kbd>⌘/Ctrl</Kbd> <Kbd>Enter</Kbd> to send</span>
             {state.voice && <VoiceButton askKey={key} disabled={blocked || busy} />}
-            <Button type="submit" variant="primary" size="sm" className={state.voice ? undefined : 'ml-auto'} disabled={!canSend}><Send aria-hidden size={13} /> Send question</Button>
+            <Button type="submit" variant="primary" size="sm" className={state.voice ? undefined : 'ml-auto'} disabled={!canSend}><Send aria-hidden size={13} /> {animating ? 'Animate' : 'Send question'}</Button>
           </div>
         </form>
       </div>

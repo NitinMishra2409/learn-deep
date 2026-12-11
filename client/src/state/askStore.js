@@ -8,6 +8,7 @@ import { flushSaves } from './problemStore.js';
 //
 //   contexts[key] = { status 'idle'|'loading'|'ready'|'error', enabled, exchanges, pending, error }
 //   drafts[key]   = unsent question text
+//   contexts[key].animation = the latest Animation result: { title, block, steps } or { message }
 //
 // The server owns the rules (First Idea gate, hint-only vs full, history); this store only
 // calls GET/POST /api/ask. The Mode Pill is derived in AskDrawer from useProblemContext().
@@ -18,6 +19,7 @@ export const askStore = createStore({
   tab: 'problem', // 'problem' | 'general'; the drawer falls back to General Ask outside a Problem
   contexts: {},
   drafts: {},
+  view: 'ask', // 'ask' | 'animate'
 });
 
 const patchContext = (key, patch) => askStore.setState((s) => ({
@@ -27,6 +29,7 @@ const patchContext = (key, patch) => askStore.setState((s) => ({
 export const setAskOpen = (open) => askStore.setState({ open });
 export const toggleAsk = () => setAskOpen(!askStore.getState().open);
 export const setAskTab = (tab) => askStore.setState({ tab });
+export const setAskView = (view) => askStore.setState({ view });
 export const setAskDraft = (key, text) => askStore.setState((s) => ({ drafts: { ...s.drafts, [key]: text } }));
 
 const queryFor = (key) => (key === GENERAL ? '' : `?problemId=${encodeURIComponent(key)}`);
@@ -35,8 +38,8 @@ export async function loadAsk(key) {
   const had = askStore.getState().contexts[key]?.status === 'ready';
   if (!had) patchContext(key, { status: 'loading', error: null });
   try {
-    const { enabled, voice, exchanges } = await api.get(`/api/ask${queryFor(key)}`);
-    patchContext(key, { status: 'ready', enabled, voice, exchanges, error: null });
+    const { enabled, voice, animate, exchanges } = await api.get(`/api/ask${queryFor(key)}`);
+    patchContext(key, { status: 'ready', enabled, voice, animate, exchanges, error: null });
   } catch (err) {
     patchContext(key, { status: had ? 'ready' : 'error', error: err.message });
   }
@@ -58,6 +61,22 @@ export async function sendAsk(key, question) {
   } catch (err) {
     patchContext(key, { pending: null, error: err instanceof ApiError ? err.message : 'Ask failed. Please try again.' });
     return false;
+  }
+}
+
+// Animation mode: nothing is saved yet, so only the latest Animation is kept per context.
+export async function sendAnimate(key, request) {
+  patchContext(key, { pending: request, error: null });
+  try {
+    const res = await api.post('/api/ask/animate', { request });
+    if (res.enabled === false) {
+      patchContext(key, { pending: null, animate: false });
+      return;
+    }
+    askStore.setState((s) => ({ drafts: { ...s.drafts, [key]: '' } }));
+    patchContext(key, { pending: null, animation: res.animation ?? { message: res.message } });
+  } catch (err) {
+    patchContext(key, { pending: null, error: err instanceof ApiError ? err.message : 'Animation failed. Please try again.' });
   }
 }
 

@@ -5,6 +5,7 @@ import { LearnerError, listAttempts, writeJsonAtomic } from './learner.js';
 import { assertProblemUnlocked, loadProgress } from './progress.js';
 import { solutionMissing } from './solution.js';
 import { json, readBody, readRaw } from './http.js';
+import { ANIMATION_MODEL, ANIMATION_PROMPT, BLOCKS, checkStepScript, parseStepScript } from './animation.js';
 
 // Ignore inherited keys: Ask credentials come only from this root's .env.
 function configuration(root) {
@@ -19,7 +20,10 @@ function configuration(root) {
       if (err.code !== 'ENOENT') throw err;
     }
     const provider = process.env.ASK_PROVIDER || 'sarvam';
-    return { provider, key: keyNames[provider] && process.env[keyNames[provider]], voiceKey: process.env.DEEPGRAM_API_KEY };
+    return {
+      provider, key: keyNames[provider] && process.env[keyNames[provider]],
+      voiceKey: process.env.DEEPGRAM_API_KEY, animateKey: process.env.NVIDIA_API_KEY,
+    };
   } finally {
     names.forEach((name, i) => {
       if (previous[i] === undefined) delete process.env[name];
@@ -54,9 +58,68 @@ async function transcribeWith(voiceKey, askFetch, req, res) {
   return json(res, 200, { enabled: true, transcript });
 }
 
+const CANT_ANIMATE = "Can't animate this yet.";
+
+// An Animation: one NVIDIA model whatever ASK_PROVIDER is; a broken step script gets one retry.
+async function animateWith(animateKey, askFetch, req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to animate' });
+  if (!animateKey) return json(res, 200, { enabled: false });
+  const { request } = await readBody(req, { limit: 8192 });
+  if (typeof request !== 'string' || !request.trim() || request.length > 2000) {
+    throw new LearnerError(400, 'Say what to animate in 1–2000 characters');
+  }
+  const messages = [{ role: 'system', content: ANIMATION_PROMPT }, { role: 'user', content: request }];
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let text;
+    try {
+      text = await callProvider(askFetch, 'nvidia', animateKey, messages, { body: { model: ANIMATION_MODEL }, timeout: 60000 });
+    } catch {
+      // Provider errors may contain credentials; never forward or log them.
+      throw new LearnerError(502, 'Animations are unavailable. Please try again.');
+    }
+    const script = parseStepScript(text);
+    if (typeof script?.block === 'string' && !BLOCKS.has(script.block)) break;
+    const problem = checkStepScript(script);
+    if (!problem) {
+      const steps = script.steps.map(({ array, pointers, highlight, caption }) => ({ array, pointers, highlight, caption }));
+      return json(res, 200, { enabled: true, animation: { title: script.title, block: script.block, steps } });
+    }
+    messages.push({ role: 'assistant', content: text }, { role: 'user', content: `That step script is broken: ${problem} Reply with the corrected JSON only.` });
+  }
+  return json(res, 200, { enabled: true, animation: null, message: CANT_ANIMATE });
+}
+
+// One chat call to a provider. messages[0] is the system prompt. Throws on any failure;
+// callers must hide the error, since provider errors may contain credentials.
+export async function callProvider(askFetch, provider, key, messages, options = {}) {
+  const system = messages[0].content;
+  const request = {
+    sarvam: ['https://api.sarvam.ai/v2/chat/completions', { 'api-subscription-key': key },
+      { model: 'sarvam-105b', messages, max_tokens: 1024 }],
+    claude: ['https://api.anthropic.com/v1/messages', { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      { model: 'claude-sonnet-5-5', system, messages: messages.slice(1), max_tokens: 1024 }],
+    nvidia: ['https://integrate.api.nvidia.com/v1/chat/completions', { Authorization: `Bearer ${key}` },
+      // Reasoning model: its thinking tokens count toward max_tokens, so leave room for the answer.
+      { model: 'thinkingmachines/inkling-2-mini', messages, max_tokens: 4096 }],
+  }[provider];
+  const response = await askFetch(request[0], {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...request[1] },
+    body: JSON.stringify({ ...request[2], ...options.body }),
+    signal: AbortSignal.timeout(options.timeout ?? 30000),
+  });
+  if (!response.ok) throw new Error('Provider rejected request');
+  const result = await response.json();
+  const answer = provider === 'claude'
+    ? result.content.filter((block) => block.type === 'text').map((block) => block.text).join('\n')
+    : result.choices[0].message.content;
+  if (typeof answer !== 'string' || !answer.trim()) throw new Error('No answer');
+  return answer;
+}
+
 // One atomic file per exchange avoids a shared log read-modify-write race.
 export function createAsk(root, { now, askFetch = fetch }) {
-  const { provider, key, voiceKey } = configuration(root);
+  const { provider, key, voiceKey, animateKey } = configuration(root);
   const enabled = Boolean(key);
   const voice = Boolean(enabled && voiceKey);
   const logDir = join(root, 'data', 'ask');
@@ -75,9 +138,10 @@ export function createAsk(root, { now, askFetch = fetch }) {
   return async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/api/ask/transcribe') return transcribeWith(voice && voiceKey, askFetch, req, res);
+    if (url.pathname === '/api/ask/animate') return animateWith(animateKey, askFetch, req, res);
     if (url.pathname !== '/api/ask') return false;
     if (req.method === 'GET') {
-      return json(res, 200, { enabled, voice, exchanges: await history(url.searchParams.get('problemId')) });
+      return json(res, 200, { enabled, voice, animate: Boolean(animateKey), exchanges: await history(url.searchParams.get('problemId')) });
     }
     if (req.method !== 'POST') return json(res, 405, { error: 'Use GET or POST for Ask' });
     if (!enabled) return json(res, 200, { enabled: false });
@@ -118,30 +182,9 @@ export function createAsk(root, { now, askFetch = fetch }) {
       ...previous.flatMap((e) => [{ role: 'user', content: e.question }, { role: 'assistant', content: e.answer }]),
       { role: 'user', content: question },
     ];
-    const claude = provider === 'claude';
-    const request = {
-      sarvam: ['https://api.sarvam.ai/v2/chat/completions', { 'api-subscription-key': key },
-        { model: 'sarvam-105b', messages, max_tokens: 1024 }],
-      claude: ['https://api.anthropic.com/v1/messages', { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-        { model: 'claude-sonnet-5-5', system, messages: messages.slice(1), max_tokens: 1024 }],
-      nvidia: ['https://integrate.api.nvidia.com/v1/chat/completions', { Authorization: `Bearer ${key}` },
-        // Reasoning model: its thinking tokens count toward max_tokens, so leave room for the answer.
-        { model: 'thinkingmachines/inkling-2-mini', messages, max_tokens: 4096 }],
-    }[provider];
     let answer;
     try {
-      const response = await askFetch(request[0], {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...request[1] },
-        body: JSON.stringify(request[2]),
-        signal: AbortSignal.timeout(30000),
-      });
-      if (!response.ok) throw new Error('Provider rejected request');
-      const result = await response.json();
-      answer = claude
-        ? result.content.filter((block) => block.type === 'text').map((block) => block.text).join('\n')
-        : result.choices[0].message.content;
-      if (typeof answer !== 'string' || !answer.trim()) throw new Error('No answer');
+      answer = await callProvider(askFetch, provider, key, messages);
     } catch {
       // Provider errors may contain credentials; never forward or log them.
       throw new LearnerError(502, 'Ask provider is unavailable. Please try again.');
