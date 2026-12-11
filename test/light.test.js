@@ -65,10 +65,13 @@ test('a Light Session offers one unpassed Depth question and saves an answer for
   await depthContent(app);
   const response = await app.post('/api/light');
   assert.equal(response.status, 201);
-  const { task } = await response.json();
+  const { task, session } = await response.json();
   assert.deepEqual(task, {
     kind: 'depth', track: 'dsa', topicId: 'loops', questionId: 'why', question: 'Why a nested loop?',
   });
+  // Only one Session may be unfinished: a second start is refused until the first is finished.
+  assert.equal((await app.post('/api/light')).status, 409);
+  assert.equal((await app.post(`/api/sessions/${session.id}/finish`)).status, 200);
   assert.deepEqual((await (await app.post('/api/light')).json()).task, task);
   const before = await app.getJson('/api/progress');
   const reply = await app.post('/api/light/answers', { topicId: 'loops', questionId: 'why', answer: 'Each row needs its own columns.' });
