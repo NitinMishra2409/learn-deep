@@ -54,6 +54,34 @@ async function transcribeWith(voiceKey, askFetch, req, res) {
   return json(res, 200, { enabled: true, transcript });
 }
 
+// One chat call to a provider. messages[0] is the system prompt. Throws on any failure;
+// callers must hide the error, since provider errors may contain credentials.
+export async function callProvider(askFetch, provider, key, messages, options = {}) {
+  const system = messages[0].content;
+  const request = {
+    sarvam: ['https://api.sarvam.ai/v2/chat/completions', { 'api-subscription-key': key },
+      { model: 'sarvam-105b', messages, max_tokens: 1024 }],
+    claude: ['https://api.anthropic.com/v1/messages', { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      { model: 'claude-sonnet-5-5', system, messages: messages.slice(1), max_tokens: 1024 }],
+    nvidia: ['https://integrate.api.nvidia.com/v1/chat/completions', { Authorization: `Bearer ${key}` },
+      // Reasoning model: its thinking tokens count toward max_tokens, so leave room for the answer.
+      { model: 'thinkingmachines/inkling-2-mini', messages, max_tokens: 4096 }],
+  }[provider];
+  const response = await askFetch(request[0], {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...request[1] },
+    body: JSON.stringify({ ...request[2], ...options.body }),
+    signal: AbortSignal.timeout(options.timeout ?? 30000),
+  });
+  if (!response.ok) throw new Error('Provider rejected request');
+  const result = await response.json();
+  const answer = provider === 'claude'
+    ? result.content.filter((block) => block.type === 'text').map((block) => block.text).join('\n')
+    : result.choices[0].message.content;
+  if (typeof answer !== 'string' || !answer.trim()) throw new Error('No answer');
+  return answer;
+}
+
 // One atomic file per exchange avoids a shared log read-modify-write race.
 export function createAsk(root, { now, askFetch = fetch }) {
   const { provider, key, voiceKey } = configuration(root);
@@ -118,30 +146,9 @@ export function createAsk(root, { now, askFetch = fetch }) {
       ...previous.flatMap((e) => [{ role: 'user', content: e.question }, { role: 'assistant', content: e.answer }]),
       { role: 'user', content: question },
     ];
-    const claude = provider === 'claude';
-    const request = {
-      sarvam: ['https://api.sarvam.ai/v2/chat/completions', { 'api-subscription-key': key },
-        { model: 'sarvam-105b', messages, max_tokens: 1024 }],
-      claude: ['https://api.anthropic.com/v1/messages', { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-        { model: 'claude-sonnet-5-5', system, messages: messages.slice(1), max_tokens: 1024 }],
-      nvidia: ['https://integrate.api.nvidia.com/v1/chat/completions', { Authorization: `Bearer ${key}` },
-        // Reasoning model: its thinking tokens count toward max_tokens, so leave room for the answer.
-        { model: 'thinkingmachines/inkling-2-mini', messages, max_tokens: 4096 }],
-    }[provider];
     let answer;
     try {
-      const response = await askFetch(request[0], {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...request[1] },
-        body: JSON.stringify(request[2]),
-        signal: AbortSignal.timeout(30000),
-      });
-      if (!response.ok) throw new Error('Provider rejected request');
-      const result = await response.json();
-      answer = claude
-        ? result.content.filter((block) => block.type === 'text').map((block) => block.text).join('\n')
-        : result.choices[0].message.content;
-      if (typeof answer !== 'string' || !answer.trim()) throw new Error('No answer');
+      answer = await callProvider(askFetch, provider, key, messages);
     } catch {
       // Provider errors may contain credentials; never forward or log them.
       throw new LearnerError(502, 'Ask provider is unavailable. Please try again.');
