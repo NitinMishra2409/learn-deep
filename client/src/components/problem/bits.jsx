@@ -16,7 +16,7 @@ export const formatDate = (iso) => {
   }
 };
 
-async function writeClipboard(text) {
+export async function writeClipboard(text) {
   try {
     await navigator.clipboard.writeText(text);
     return true;

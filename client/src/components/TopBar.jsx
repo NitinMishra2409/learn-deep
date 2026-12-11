@@ -77,14 +77,17 @@ function StreakBadge() {
 
 function ReviewBadge() {
   const count = useStore(catalogStore, (s) => s.reviewCount);
+  const followUps = useStore(catalogStore, (s) => s.followUpCount);
   return (
     <Link
       to="/review"
-      aria-label={`Review: ${count} unreviewed Attempts`}
+      aria-label={`Review: ${count} unreviewed Attempts${followUps > 0 ? `, ${followUps} Tutor Notes follow-up${followUps === 1 ? '' : 's'} pending` : ''}`}
+      title={followUps > 0 ? `${followUps} Tutor Notes follow-up${followUps === 1 ? '' : 's'} pending` : undefined}
       className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-fg-muted no-underline hover:bg-raised hover:text-fg"
     >
       <BookOpenCheck aria-hidden size={15} />
       <Badge tone={count > 0 ? 'accent' : 'neutral'}>{count}</Badge>
+      {followUps > 0 && <span data-testid="follow-up-dot" aria-hidden className="-ml-0.5 h-2 w-2 shrink-0 rounded-full bg-discovery" />}
     </Link>
   );
 }

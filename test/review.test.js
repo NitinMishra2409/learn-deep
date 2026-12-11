@@ -74,3 +74,61 @@ test('home loads the unreviewed Attempts count', async (t) => {
   assert.match(home, /\/api\/review/);
   assert.match(home, /Attempts not yet reviewed/);
 });
+
+const put = async (root, path, value) => {
+  await mkdir(join(root, path, '..'), { recursive: true });
+  await writeFile(join(root, path), JSON.stringify(value));
+};
+
+test('Review enriches Tutor Notes items and saved Depth Check answers without changing count/attempts', async (t) => {
+  const app = await startServer();
+  t.after(app.close);
+  const a = await (await app.post('/api/problems/right-triangle/attempts')).json();
+  const file = `data/attempts/right-triangle/${a.id}.json`;
+  await put(app.root, file, { ...a, tutorNotes: 'Why does n=0 work?' });
+  await put(app.root, 'data/attempts/right-triangle/older.json', {
+    ...a, id: 'older', status: 'closed', reviewed: true, tutorNotes: 'Good.', createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-01T09:00:00Z',
+  });
+  await put(app.root, 'data/attempts/right-triangle/blank.json', { ...a, id: 'blank', reviewed: true, tutorNotes: '  ', createdAt: '2026-12-02T09:00:00Z' });
+  await put(app.root, 'data/depth-answers/d1.json', {
+    id: 'd1', track: 'dsa', topicId: 'loops', questionId: 'why', question: 'Why?', answer: 'Because.', createdAt: '2026-12-05T09:00:00Z',
+  });
+  await writeFile(join(app.root, 'data/depth-answers/broken.json'), '{ not json');
+
+  const plain = await app.getJson('/api/review');
+  assert.deepEqual(plain, { count: 1, attempts: [{ problemId: 'right-triangle', attemptId: a.id }] });
+  const body = await app.getJson('/api/review?detail=1');
+  assert.equal(body.count, 1);
+  assert.deepEqual(body.attempts, [{ problemId: 'right-triangle', attemptId: a.id }]);
+  assert.deepEqual(body.tutorNotesItems.map((x) => [x.attemptId, x.reviewed]), [[a.id, false], ['older', true]]);
+  assert.deepEqual(body.tutorNotesItems[0], {
+    problemId: 'right-triangle', attemptId: a.id, track: 'dsa', trackTitle: 'DSA', topic: 'loops', topicTitle: 'Loop pattern printing',
+    problemTitle: 'Right triangle of stars', tutorNotes: 'Why does n=0 work?', reviewed: false, status: 'open', updatedAt: a.updatedAt,
+  });
+  assert.deepEqual(body.depthAnswers, [{
+    id: 'd1', track: 'dsa', trackTitle: 'DSA', topicId: 'loops', topicTitle: 'Loop pattern printing',
+    questionId: 'why', question: 'Why?', answer: 'Because.', createdAt: '2026-12-05T09:00:00Z',
+  }]);
+});
+
+test('Review hides sealed Fresh history and locked or unknown Problems from the enriched lists', async (t) => {
+  const app = await startServer({ setup: async (root) => {
+    await put(root, 'content/dsa/loops/problems/fresh-one.json', { title: 'Fresh one', kind: 'code', statement: 'S', fresh: true });
+    await put(root, 'data/progress/dsa.json', { topics: { loops: { breadthPassed: [], depthPassed: [] } } });
+  } });
+  t.after(app.close);
+  const notes = { tutorNotes: 'Secret old feedback', reviewed: false, wrongPaths: [], createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-01T09:00:00Z' };
+  await put(app.root, 'data/attempts/right-triangle/old.json', { id: 'old', status: 'closed', ...notes });
+  await put(app.root, 'data/attempts/ghost/g.json', { id: 'g', status: 'closed', ...notes });
+  let body = await app.getJson('/api/review?detail=1');
+  assert.deepEqual(body.tutorNotesItems.map((x) => x.attemptId), ['old']);
+  assert.equal(body.count, 2); // existing contract still counts every unreviewed Attempt
+
+  // Open Fresh Attempt on the same Topic seals the old Problem's history.
+  await put(app.root, 'data/attempts/fresh-one/f1.json', {
+    id: 'f1', problemId: 'fresh-one', status: 'open', ...notes, tutorNotes: '', createdAt: '2026-12-08T09:00:00Z',
+  });
+  body = await app.getJson('/api/review?detail=1');
+  assert.deepEqual(body.tutorNotesItems, []);
+  assert.doesNotMatch(JSON.stringify(body.tutorNotesItems), /Secret old feedback/);
+});
