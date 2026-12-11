@@ -122,7 +122,7 @@ test('NVIDIA uses its OpenAI-compatible endpoint with a Bearer key', async (t) =
   assert.equal((await res.json()).exchange.answer, 'A loop repeats.');
   assert.equal(call.url, 'https://integrate.api.nvidia.com/v1/chat/completions');
   assert.equal(call.headers.Authorization, 'Bearer test-only-nvidia-key');
-  assert.equal(call.body.model, 'meta/llama-3.3-70b-instruct');
+  assert.equal(call.body.model, 'thinkingmachines/inkling-2-mini');
   assert.equal(call.body.messages[0].role, 'system');
 });
 

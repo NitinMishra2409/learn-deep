@@ -97,7 +97,8 @@ export function createAsk(root, { now, askFetch = fetch }) {
       claude: ['https://api.anthropic.com/v1/messages', { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
         { model: 'claude-sonnet-5-5', system, messages: messages.slice(1), max_tokens: 1024 }],
       nvidia: ['https://integrate.api.nvidia.com/v1/chat/completions', { Authorization: `Bearer ${key}` },
-        { model: 'meta/llama-3.3-70b-instruct', messages, max_tokens: 1024 }],
+        // Reasoning model: its thinking tokens count toward max_tokens, so leave room for the answer.
+        { model: 'thinkingmachines/inkling-2-mini', messages, max_tokens: 4096 }],
     }[provider];
     let answer;
     try {
