@@ -75,10 +75,8 @@ test.describe('top bar', () => {
 
   test('query strings survive a direct load of a client route', async ({ page, app, goto }) => {
     await goto('/problem?id=right-triangle&lightAttempt=a1');
-    await expect(page.getByRole('heading', { name: 'right-triangle' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Light Session: one Wrong Path' })).toBeVisible();
     await expect(page).toHaveURL(`${app.url}${SPA_BASE}/problem?id=right-triangle&lightAttempt=a1`);
-    // While the classic page exists, the placeholder hands the same query to it.
-    await expect(page.getByRole('link', { name: /classic page/ })).toHaveAttribute('href', '/problem?id=right-triangle&lightAttempt=a1');
   });
 
   test('does not overflow horizontally when tiled half-screen with a running Session', async ({ page, goto }) => {
