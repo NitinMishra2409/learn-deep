@@ -14,6 +14,7 @@ import { handleProgress } from './progress.js';
 import { handleFresh } from './fresh.js';
 import { revealSolution } from './solution.js';
 import { handleReview } from './review.js';
+import { handleActivity } from './activity.js';
 import { json, readBody } from './http.js';
 import { createSpa } from './spa.js';
 
@@ -36,6 +37,7 @@ export function createServer(root, { now = () => new Date(), askFetch, practiceR
       const path = new URL(req.url, 'http://localhost').pathname;
       let m;
       if (await handleReview(req, res, root) !== false) return;
+      if (await handleActivity(req, res, root) !== false) return;
       if (await handleLight(req, res, root, now) !== false) return;
       if (path.startsWith('/api/sessions') || path === '/api/today') {
         if (await handleSessions(req, res, root, now) !== false) return;
