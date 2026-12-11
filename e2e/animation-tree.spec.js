@@ -39,7 +39,6 @@ test.describe('Tree animation', () => {
     await expect(tree.getByRole('listitem', { name: '6, highlighted, right child of 5' })).toBeVisible();
     await expect(tree.getByRole('listitem', { name: '3, left child of 8' })).toBeVisible();
 
-    await player.focus();
     await page.keyboard.press('ArrowLeft');
     await expect(player).toContainText('Step 1 / 2');
     await expect(tree.getByRole('listitem')).toHaveCount(3);

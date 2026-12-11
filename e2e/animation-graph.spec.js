@@ -38,8 +38,9 @@ test('draws a graph with edges and named pointers, and steps through it', async 
   await expect(player.getByRole('listitem', { name: "Edge f1' to c2" })).toBeAttached();
   await expect(player).toContainText('Rebase copies f1 onto c2.');
   await expect(player).toContainText('Step 2 / 2');
-
-  await player.focus();
+  await expect(player.getByRole('button', { name: 'Next step' })).toHaveAttribute('aria-disabled', 'true');
+  expect(await player.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  // Focus stays in the player on the last step, so the arrow keys still work without refocusing.
   await page.keyboard.press('ArrowLeft');
   await expect(player).toContainText('Step 1 / 2');
 });

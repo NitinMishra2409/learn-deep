@@ -32,6 +32,9 @@ export function AnimationPlayer({ animation, onRegenerate }) {
     setPlaying(false);
     setStep(Math.max(0, Math.min(to, last)));
   };
+  // aria-disabled, not disabled: a disabled button drops focus to <body> and the arrow keys stop working.
+  // go() clamps, so pressing it at either end does nothing.
+  const edge = 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
   const current = animation.steps[step];
   const Block = BLOCKS[animation.block];
 
@@ -50,7 +53,7 @@ export function AnimationPlayer({ animation, onRegenerate }) {
       {Block && <Block step={current} />}
       <p aria-live="polite" className="min-h-10 text-sm">{current.caption}</p>
       <div className="flex items-center gap-2">
-        <Button size="sm" variant="outline" aria-label="Previous step" disabled={step === 0} onClick={() => go(step - 1)}><ChevronLeft aria-hidden size={14} /></Button>
+        <Button size="sm" variant="outline" aria-label="Previous step" aria-disabled={step === 0} className={edge} onClick={() => go(step - 1)}><ChevronLeft aria-hidden size={14} /></Button>
         <Button
           size="sm"
           variant="outline"
@@ -62,7 +65,7 @@ export function AnimationPlayer({ animation, onRegenerate }) {
         >
           {playing ? <Pause aria-hidden size={14} /> : <Play aria-hidden size={14} />}
         </Button>
-        <Button size="sm" variant="outline" aria-label="Next step" disabled={step === last} onClick={() => go(step + 1)}><ChevronRight aria-hidden size={14} /></Button>
+        <Button size="sm" variant="outline" aria-label="Next step" aria-disabled={step === last} className={edge} onClick={() => go(step + 1)}><ChevronRight aria-hidden size={14} /></Button>
         <span className="ml-auto text-xs text-fg-subtle">Step {step + 1} / {last + 1}</span>
         <Button size="sm" variant="outline" onClick={onRegenerate}><RefreshCw aria-hidden size={13} /> Regenerate</Button>
       </div>

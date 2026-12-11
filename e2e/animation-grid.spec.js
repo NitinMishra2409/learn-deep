@@ -36,7 +36,6 @@ test.describe('Grid Animation', () => {
     await expect(player).toContainText('Step 2 / 2');
     await expect(grid.getByRole('cell', { name: 'Row 0, column 2: 3, highlighted, pos' })).toBeVisible();
     await expect(grid.getByRole('cell', { name: 'Row 1, column 0: 4' })).toBeVisible();
-    await player.focus();
     await page.keyboard.press('ArrowLeft');
     await expect(player).toContainText('Step 1 / 2');
   });
