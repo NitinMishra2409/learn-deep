@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LearnerError, listAttempts, writeJsonAtomic } from './learner.js';
@@ -60,13 +60,45 @@ async function transcribeWith(voiceKey, askFetch, req, res) {
 
 const CANT_ANIMATE = "Can't animate this yet.";
 
+// A stable file name for a free-form request: "Animate Binary Search!" -> "binary-search".
+// Requests with no Latin letters or digits (e.g. Hindi voice input) fall back to a hash of the request.
+function conceptSlug(request) {
+  const slug = request.toLowerCase().replace(/^\s*animate\b/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).replace(/-$/, '');
+  return slug || `concept-${createHash('sha256').update(request.trim()).digest('hex').slice(0, 12)}`;
+}
+
 // An Animation: one NVIDIA model whatever ASK_PROVIDER is; a broken step script gets one retry.
-async function animateWith(animateKey, askFetch, req, res) {
+// Saved (ADR 0003) as data/animations/<Topic id or concept slug>.json and replayed unless regenerate is set.
+async function animateWith(root, animateKey, askFetch, req, res) {
   if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to animate' });
   if (!animateKey) return json(res, 200, { enabled: false });
-  const { request } = await readBody(req, { limit: 8192 });
+  const { request, problemId = null, topicId = null, regenerate = false } = await readBody(req, { limit: 8192 });
   if (typeof request !== 'string' || !request.trim() || request.length > 2000) {
     throw new LearnerError(400, 'Say what to animate in 1–2000 characters');
+  }
+  const validId = (id) => id === null || (typeof id === 'string' && /^[\w-]+$/.test(id));
+  if (!validId(problemId) || !validId(topicId) || typeof regenerate !== 'boolean') {
+    throw new LearnerError(400, 'Use a valid Problem and Topic id');
+  }
+  let topic = topicId;
+  if (problemId !== null || topicId !== null) {
+    const { problems, tracks } = await loadProgress(root);
+    if (topicId !== null && !tracks.some((track) => track.topics.some((t) => t.id === topicId))) {
+      throw new LearnerError(404, 'No such Topic');
+    }
+    if (problemId !== null) {
+      const problem = problems.get(problemId);
+      if (!problem) throw new LearnerError(404, 'No such Problem');
+      topic ??= problem.topic;
+    }
+  }
+  const file = join(root, 'data', 'animations', `${topic ?? conceptSlug(request)}.json`);
+  if (!regenerate) {
+    try {
+      return json(res, 200, { enabled: true, animation: JSON.parse(await readFile(file, 'utf8')) });
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
   }
   const messages = [{ role: 'system', content: ANIMATION_PROMPT }, { role: 'user', content: request }];
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -80,7 +112,11 @@ async function animateWith(animateKey, askFetch, req, res) {
     const script = parseStepScript(text);
     if (typeof script?.block === 'string' && !knownBlock(script.block)) break;
     const problem = checkStepScript(script);
-    if (!problem) return json(res, 200, { enabled: true, animation: cleanStepScript(script) });
+    if (!problem) {
+      const animation = cleanStepScript(script);
+      await writeJsonAtomic(file, animation);
+      return json(res, 200, { enabled: true, animation });
+    }
     messages.push({ role: 'assistant', content: text }, { role: 'user', content: `That step script is broken: ${problem} Reply with the corrected JSON only.` });
   }
   return json(res, 200, { enabled: true, animation: null, message: CANT_ANIMATE });
@@ -135,7 +171,7 @@ export function createAsk(root, { now, askFetch = fetch }) {
   return async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/api/ask/transcribe') return transcribeWith(voice && voiceKey, askFetch, req, res);
-    if (url.pathname === '/api/ask/animate') return animateWith(animateKey, askFetch, req, res);
+    if (url.pathname === '/api/ask/animate') return animateWith(root, animateKey, askFetch, req, res);
     if (url.pathname !== '/api/ask') return false;
     if (req.method === 'GET') {
       return json(res, 200, { enabled, voice, animate: Boolean(animateKey), exchanges: await history(url.searchParams.get('problemId')) });

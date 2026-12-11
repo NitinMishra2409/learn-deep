@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play, RefreshCw } from 'lucide-react';
 import { Button } from '../../ui/index.jsx';
 import { BLOCKS } from './blocks/index.js';
 
 const STEP_MS = 1800;
 
 // Plays a checked step script (ADR 0003): one component per building block, the same controls for all.
-export function AnimationPlayer({ animation }) {
+export function AnimationPlayer({ animation, onRegenerate }) {
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
   const ref = useRef(null);
@@ -64,6 +64,7 @@ export function AnimationPlayer({ animation }) {
         </Button>
         <Button size="sm" variant="outline" aria-label="Next step" disabled={step === last} onClick={() => go(step + 1)}><ChevronRight aria-hidden size={14} /></Button>
         <span className="ml-auto text-xs text-fg-subtle">Step {step + 1} / {last + 1}</span>
+        <Button size="sm" variant="outline" onClick={onRegenerate}><RefreshCw aria-hidden size={13} /> Regenerate</Button>
       </div>
     </section>
   );
