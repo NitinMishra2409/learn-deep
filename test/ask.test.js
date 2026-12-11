@@ -313,6 +313,7 @@ test('Animations call NVIDIA laguna-xs whatever the Ask provider, and return a c
     assert.equal(calls[0].url, 'https://integrate.api.nvidia.com/v1/chat/completions');
     assert.equal(calls[0].headers.Authorization, 'Bearer test-only-nvidia-key');
     assert.equal(calls[0].body.model, 'poolside/laguna-xs-2.1');
+    assert.deepEqual(calls[0].body.response_format, { type: 'json_object' });
     assert.match(calls[0].body.messages[0].content, /"block": "array"/);
     assert.equal(calls[0].body.messages.at(-1).content, 'animate binary search');
   }
@@ -379,4 +380,14 @@ test('Animation input is checked and provider failures stay hidden', async (t) =
     assert.equal(res.status, 502);
     assert.deepEqual(await res.json(), { error: 'Animations are unavailable. Please try again.' });
   }
+});
+
+test('a reply that is not valid JSON is retried with a message saying what to fix', async (t) => {
+  const { calls, options } = animateWith(['{"title": "x", "vars": {"count": undefined}', binarySearch]);
+  const app = await startServer(options);
+  t.after(app.close);
+  const res = await app.post('/api/ask/animate', { request: 'animate binary search' });
+  assert.equal((await res.json()).animation.title, binarySearch.title);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].body.messages.at(-1).content, /not valid JSON.*null instead of undefined/);
 });

@@ -41,7 +41,7 @@ export function parseStepScript(text) {
 
 // Returns a problem description for the model to fix, or null when the script is drawable.
 export function checkStepScript(script) {
-  if (!script || typeof script !== 'object') return 'Reply with one JSON object.';
+  if (!script || typeof script !== 'object') return 'That was not valid JSON. Reply with one JSON object only: double-quoted keys and strings, null instead of undefined, no comments, every bracket closed.';
   if (typeof script.block !== 'string') return 'Set "block" to the name of one building block.';
   if (typeof script.title !== 'string' || !script.title.trim()) return 'Give a non-empty "title".';
   if (!Array.isArray(script.steps) || script.steps.length < 1 || script.steps.length > 30) return 'Give 1 to 30 "steps".';

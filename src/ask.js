@@ -128,7 +128,11 @@ async function animateWith(root, animateKey, askFetch, now, req, res) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let text;
     try {
-      text = await callProvider(askFetch, 'nvidia', animateKey, messages, { body: { model: ANIMATION_MODEL }, timeout: 60000 });
+      text = await callProvider(askFetch, 'nvidia', animateKey, messages, {
+        // JSON mode: the model otherwise writes broken JSON for deeply nested blocks (stack).
+        body: { model: ANIMATION_MODEL, response_format: { type: 'json_object' } },
+        timeout: 60000,
+      });
     } catch {
       // Provider errors may contain credentials; never forward or log them.
       throw new LearnerError(502, 'Animations are unavailable. Please try again.');
