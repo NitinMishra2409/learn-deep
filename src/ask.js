@@ -5,6 +5,7 @@ import { LearnerError, listAttempts, writeJsonAtomic } from './learner.js';
 import { assertProblemUnlocked, loadProgress } from './progress.js';
 import { solutionMissing } from './solution.js';
 import { json, readBody, readRaw } from './http.js';
+import { ANIMATION_MODEL, ANIMATION_PROMPT, BLOCKS, checkStepScript, parseStepScript } from './animation.js';
 
 // Ignore inherited keys: Ask credentials come only from this root's .env.
 function configuration(root) {
@@ -19,7 +20,10 @@ function configuration(root) {
       if (err.code !== 'ENOENT') throw err;
     }
     const provider = process.env.ASK_PROVIDER || 'sarvam';
-    return { provider, key: keyNames[provider] && process.env[keyNames[provider]], voiceKey: process.env.DEEPGRAM_API_KEY };
+    return {
+      provider, key: keyNames[provider] && process.env[keyNames[provider]],
+      voiceKey: process.env.DEEPGRAM_API_KEY, animateKey: process.env.NVIDIA_API_KEY,
+    };
   } finally {
     names.forEach((name, i) => {
       if (previous[i] === undefined) delete process.env[name];
@@ -54,6 +58,37 @@ async function transcribeWith(voiceKey, askFetch, req, res) {
   return json(res, 200, { enabled: true, transcript });
 }
 
+const CANT_ANIMATE = "Can't animate this yet.";
+
+// An Animation: one NVIDIA model whatever ASK_PROVIDER is; a broken step script gets one retry.
+async function animateWith(animateKey, askFetch, req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to animate' });
+  if (!animateKey) return json(res, 200, { enabled: false });
+  const { request } = await readBody(req, { limit: 8192 });
+  if (typeof request !== 'string' || !request.trim() || request.length > 2000) {
+    throw new LearnerError(400, 'Say what to animate in 1–2000 characters');
+  }
+  const messages = [{ role: 'system', content: ANIMATION_PROMPT }, { role: 'user', content: request }];
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let text;
+    try {
+      text = await callProvider(askFetch, 'nvidia', animateKey, messages, { body: { model: ANIMATION_MODEL }, timeout: 60000 });
+    } catch {
+      // Provider errors may contain credentials; never forward or log them.
+      throw new LearnerError(502, 'Animations are unavailable. Please try again.');
+    }
+    const script = parseStepScript(text);
+    if (typeof script?.block === 'string' && !BLOCKS.has(script.block)) break;
+    const problem = checkStepScript(script);
+    if (!problem) {
+      const steps = script.steps.map(({ array, pointers, highlight, caption }) => ({ array, pointers, highlight, caption }));
+      return json(res, 200, { enabled: true, animation: { title: script.title, block: script.block, steps } });
+    }
+    messages.push({ role: 'assistant', content: text }, { role: 'user', content: `That step script is broken: ${problem} Reply with the corrected JSON only.` });
+  }
+  return json(res, 200, { enabled: true, animation: null, message: CANT_ANIMATE });
+}
+
 // One chat call to a provider. messages[0] is the system prompt. Throws on any failure;
 // callers must hide the error, since provider errors may contain credentials.
 export async function callProvider(askFetch, provider, key, messages, options = {}) {
@@ -84,7 +119,7 @@ export async function callProvider(askFetch, provider, key, messages, options = 
 
 // One atomic file per exchange avoids a shared log read-modify-write race.
 export function createAsk(root, { now, askFetch = fetch }) {
-  const { provider, key, voiceKey } = configuration(root);
+  const { provider, key, voiceKey, animateKey } = configuration(root);
   const enabled = Boolean(key);
   const voice = Boolean(enabled && voiceKey);
   const logDir = join(root, 'data', 'ask');
@@ -103,9 +138,10 @@ export function createAsk(root, { now, askFetch = fetch }) {
   return async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/api/ask/transcribe') return transcribeWith(voice && voiceKey, askFetch, req, res);
+    if (url.pathname === '/api/ask/animate') return animateWith(animateKey, askFetch, req, res);
     if (url.pathname !== '/api/ask') return false;
     if (req.method === 'GET') {
-      return json(res, 200, { enabled, voice, exchanges: await history(url.searchParams.get('problemId')) });
+      return json(res, 200, { enabled, voice, animate: Boolean(animateKey), exchanges: await history(url.searchParams.get('problemId')) });
     }
     if (req.method !== 'POST') return json(res, 405, { error: 'Use GET or POST for Ask' });
     if (!enabled) return json(res, 200, { enabled: false });

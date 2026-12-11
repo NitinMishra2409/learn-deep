@@ -7,7 +7,7 @@ import { startServer } from './harness.js';
 test('Ask is off without a .env key and the rest of the app works', async (t) => {
   const app = await startServer({ askFetch: () => assert.fail('No provider call without a key') });
   t.after(app.close);
-  assert.deepEqual(await app.getJson('/api/ask'), { enabled: false, voice: false, exchanges: [] });
+  assert.deepEqual(await app.getJson('/api/ask'), { enabled: false, voice: false, animate: false, exchanges: [] });
   const res = await app.post('/api/ask', { question: 'What is a loop?' });
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { enabled: false });
@@ -266,4 +266,106 @@ test('concurrent Ask exchanges are all saved and history stays with its Problem'
   assert.ok(responses.every((res) => res.status === 200));
   assert.deepEqual((await app.getJson('/api/ask')).exchanges.map((e) => e.question).sort(), ['One', 'Three', 'Two']);
   assert.deepEqual((await app.getJson('/api/ask?problemId=right-triangle')).exchanges, []);
+});
+
+// Animations: a step script from NVIDIA, checked against the block's rules (ADR 0003).
+const binarySearch = {
+  title: 'Binary search for 7',
+  block: 'array',
+  steps: [
+    { array: [1, 3, 5, 7, 9], pointers: { lo: 0, hi: 4, mid: 2 }, highlight: [2], caption: '5 < 7, so search right.' },
+    { array: [1, 3, 5, 7, 9], pointers: { lo: 3, hi: 4, mid: 3 }, highlight: [3], caption: 'Found 7.' },
+  ],
+};
+const animateWith = (replies, env = 'SARVAM_API_KEY=test-only-sarvam-key\nNVIDIA_API_KEY=test-only-nvidia-key\n') => {
+  const calls = [];
+  return {
+    calls,
+    options: {
+      ...withKey(env),
+      askFetch: async (url, options) => {
+        calls.push({ url, ...options, body: JSON.parse(options.body) });
+        const reply = replies[Math.min(calls.length - 1, replies.length - 1)];
+        return Response.json({ choices: [{ message: { content: typeof reply === 'string' ? reply : JSON.stringify(reply) } }] });
+      },
+    },
+  };
+};
+
+test('Animations call NVIDIA laguna-xs whatever the Ask provider, and return a checked step script', async (t) => {
+  for (const env of ['SARVAM_API_KEY=k\nNVIDIA_API_KEY=test-only-nvidia-key\n', 'ASK_PROVIDER=claude\nANTHROPIC_API_KEY=k\nNVIDIA_API_KEY=test-only-nvidia-key\n']) {
+    const { calls, options } = animateWith([`Here you go:\n\`\`\`json\n${JSON.stringify(binarySearch)}\n\`\`\``], env);
+    const app = await startServer(options);
+    t.after(app.close);
+    assert.equal((await app.getJson('/api/ask')).animate, true);
+    const res = await app.post('/api/ask/animate', { request: 'animate binary search' });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { enabled: true, animation: binarySearch });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://integrate.api.nvidia.com/v1/chat/completions');
+    assert.equal(calls[0].headers.Authorization, 'Bearer test-only-nvidia-key');
+    assert.equal(calls[0].body.model, 'poolside/laguna-xs-2.1');
+    assert.match(calls[0].body.messages[0].content, /"block": "array"/);
+    assert.equal(calls[0].body.messages.at(-1).content, 'animate binary search');
+  }
+});
+
+test('Animations are off without an NVIDIA key', async (t) => {
+  const app = await startServer({ ...withKey(), askFetch: () => assert.fail('No provider call') });
+  t.after(app.close);
+  assert.equal((await app.getJson('/api/ask')).animate, false);
+  const res = await app.post('/api/ask/animate', { request: 'animate binary search' });
+  assert.deepEqual(await res.json(), { enabled: false });
+});
+
+test('a broken step script is retried once, then the answer is "can\'t animate this yet"', async (t) => {
+  const wrongMid = structuredClone(binarySearch);
+  wrongMid.steps[0].pointers.mid = 1;
+  const outOfRange = structuredClone(binarySearch);
+  outOfRange.steps[1].highlight = [5];
+  const changedArray = structuredClone(binarySearch);
+  changedArray.steps[1].array = [1, 3, 5, 7, 8];
+  for (const broken of ['not json at all', { ...binarySearch, block: [1, 3, 5] }, wrongMid, outOfRange, changedArray, { ...binarySearch, steps: [] }]) {
+    const { calls, options } = animateWith([broken]);
+    const app = await startServer(options);
+    t.after(app.close);
+    const res = await app.post('/api/ask/animate', { request: 'animate binary search' });
+    assert.deepEqual(await res.json(), { enabled: true, animation: null, message: "Can't animate this yet." });
+    assert.equal(calls.length, 2);
+  }
+  const { calls, options } = animateWith([wrongMid, binarySearch]);
+  const app = await startServer(options);
+  t.after(app.close);
+  const res = await app.post('/api/ask/animate', { request: 'animate binary search' });
+  assert.deepEqual((await res.json()).animation, binarySearch);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].body.messages.at(-1).content, /mid/);
+});
+
+test('an unknown block gets "can\'t animate this yet" without a retry', async (t) => {
+  const { calls, options } = animateWith([{ title: 'Closures', block: 'video', steps: [{ caption: 'x' }] }]);
+  const app = await startServer(options);
+  t.after(app.close);
+  const res = await app.post('/api/ask/animate', { request: 'animate closures' });
+  assert.deepEqual(await res.json(), { enabled: true, animation: null, message: "Can't animate this yet." });
+  assert.equal(calls.length, 1);
+});
+
+test('Animation input is checked and provider failures stay hidden', async (t) => {
+  const { options } = animateWith([binarySearch]);
+  const app = await startServer(options);
+  t.after(app.close);
+  for (const body of [{}, { request: '' }, { request: 'x'.repeat(2001) }, { request: 7 }]) {
+    assert.equal((await app.post('/api/ask/animate', body)).status, 400);
+  }
+  for (const askFetch of [
+    async () => { throw new Error('test-only-nvidia-key network failure'); },
+    async () => new Response('test-only-nvidia-key rejected', { status: 401 }),
+  ]) {
+    const failing = await startServer({ ...withKey('NVIDIA_API_KEY=test-only-nvidia-key\nSARVAM_API_KEY=k\n'), askFetch });
+    t.after(failing.close);
+    const res = await failing.post('/api/ask/animate', { request: 'animate binary search' });
+    assert.equal(res.status, 502);
+    assert.deepEqual(await res.json(), { error: 'Animations are unavailable. Please try again.' });
+  }
 });
