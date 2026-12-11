@@ -21,7 +21,7 @@ export function AttentionStrip({ tracks, attention }) {
           <h2 className="flex items-center gap-2 text-base text-gap"><AlertTriangle aria-hidden size={15} /> Skill Gaps</h2>
           <ul className="mt-2 space-y-1">
             {gaps.map((g) => (
-              <li key={g.topic.id}><Link className={link} to={`/tracks/${g.track}`}>{g.topic.title} <span className="text-fg-muted">· {g.trackTitle}</span></Link></li>
+              <li key={g.topic.id}><Link className={link} to={`/tracks/${g.track}#topic-${g.topic.id}`}>{g.topic.title} <span className="text-fg-muted">· {g.trackTitle}</span></Link></li>
             ))}
           </ul>
         </Panel>
