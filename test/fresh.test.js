@@ -161,18 +161,6 @@ test('Fresh Attempts require an explicit closing outcome and keep it final', asy
   assert.equal((await app.post(`${base}/attempts`)).status, 409);
 });
 
-test('home and Problem pages provide Fresh Problems, Skill Gaps and closing outcomes', async (t) => {
-  const app = await startServer();
-  t.after(app.close);
-  const home = await (await app.get('/')).text();
-  assert.match(home, /Skill Gaps/);
-  assert.match(home, /Fresh Problems/);
-  assert.match(home, /\/api\/topics\//);
-  const page = await (await app.get('/problem?id=fresh-a')).text();
-  assert.match(page, /Old Wrong Paths/);
-  assert.match(page, /outcome/);
-});
-
 test('simultaneous starts cannot create multiple Attempts on a Fresh Problem', async (t) => {
   const app = await startServer();
   t.after(app.close);

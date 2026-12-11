@@ -5,7 +5,7 @@ import { Button, Panel } from '../../ui/index.jsx';
 import { api, ApiError } from '../../lib/api.js';
 import { useStore } from '../../lib/store.js';
 import { finishSession, refreshSession, sessionStore } from '../../state/sessionStore.js';
-import { clearLightTask, lightStore, recallLightTask, rememberLightTask, setDrawerOpen } from '../../state/lightStore.js';
+import { clearLightTask, lightStore, recallLightTask, setDrawerOpen, startLightSession } from '../../state/lightStore.js';
 import { refreshActivity } from '../../state/activityStore.js';
 import { refreshReviewCount } from '../../state/catalogStore.js';
 
@@ -28,9 +28,7 @@ export function LightSessionCard() {
     setBusy(true);
     setMessage(null);
     try {
-      const { task, session } = await api.post('/api/light');
-      rememberLightTask(session.id, task, { open: task.kind === 'depth' });
-      await refreshSession(); // a started Light Session counts toward the streak right away
+      const task = await startLightSession(); // counts toward the streak right away
       if (task.kind === 'wrong-path') navigate(task.href);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && err.body?.activeSession) {

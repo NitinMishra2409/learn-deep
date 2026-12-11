@@ -1,4 +1,4 @@
-import { cp, mkdtemp } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from '../src/server.js';
@@ -31,4 +31,16 @@ export async function startServer({ setup, ...options } = {}) {
       server.closeAllConnections();
     }),
   };
+}
+
+// A tiny stand-in for the Vite build (index.html shell + one asset), so server tests never need
+// `npm run build`. Pass the folder as `clientDir` to startServer.
+export async function fakeClient() {
+  const dir = await mkdtemp(join(tmpdir(), 'learn-deep-client-'));
+  await mkdir(join(dir, 'assets'));
+  await writeFile(join(dir, 'index.html'),
+    '<!doctype html><meta name="learn-deep-base" content=""><div id="root">spa-shell</div><script src="/assets/app.js"></script>');
+  await writeFile(join(dir, 'assets/app.js'), 'console.log("app")');
+  await writeFile(join(dir, 'secret.txt'), 'outside assets');
+  return dir;
 }

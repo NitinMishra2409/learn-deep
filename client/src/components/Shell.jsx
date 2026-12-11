@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { TopBar } from './TopBar.jsx';
 import { AskDrawer } from './ask/AskDrawer.jsx';
+import { CommandPalette } from './palette/CommandPalette.jsx';
 import { CrumbsProvider } from './crumbs.jsx';
 import { refreshCatalog, refreshReviewCount } from '../state/catalogStore.js';
 import { refreshSession } from '../state/sessionStore.js';
@@ -42,6 +43,7 @@ export function Shell() {
       <TopBar />
       <Outlet />
       <AskDrawer />
+      <CommandPalette />
     </CrumbsProvider>
   );
 }

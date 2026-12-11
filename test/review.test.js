@@ -65,16 +65,6 @@ test('learner PATCH cannot change Review fields and keeps tutor edits during nor
   assert.deepEqual(await app.getJson('/api/review'), { count: 0, attempts: [] });
 });
 
-test('home loads the unreviewed Attempts count', async (t) => {
-  const app = await startServer();
-  t.after(app.close);
-  const response = await app.get('/');
-  assert.equal(response.status, 200);
-  const home = await response.text();
-  assert.match(home, /\/api\/review/);
-  assert.match(home, /Attempts not yet reviewed/);
-});
-
 const put = async (root, path, value) => {
   await mkdir(join(root, path, '..'), { recursive: true });
   await writeFile(join(root, path), JSON.stringify(value));
