@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+/*
+ * Semantic design tokens for "The Editorial IDE".
+ *
+ * Components use ROLE utilities (bg-canvas, text-fg-muted, border-line, text-discovery ...),
+ * never raw palette colours, so a theme is only a set of values for the variables below.
+ * The two themes are selected by <html data-theme="dark|light"> (default dark, persisted).
+ *
+ *   Warm Obsidian (dark)  /  Warm Paper (light)
+ *   canvas / surface / raised   page background, panels, popovers and inputs
+ *   line / line-strong          1px hairline borders
+ *   fg / fg-muted / fg-subtle   text, secondary text, tertiary text
+ *   accent                      primary action and focus (Warm Amber family)
+ *   discovery                   Warm Amber: Wrong Paths celebrated as discoveries
+ *   mastered                    Emerald: Mastered Topics and Alternative Solutions
+ *   gap                         Terracotta: Skill Gaps
+ *   fail                        Muted Rose: raw runner failures ONLY (compile errors, wrong output)
+ * Each colour role has a "-soft" tint for backgrounds of badges and callouts.
+ */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #14110f;
+  --surface: #1b1815;
+  --raised: #25211c;
+  --line: #342e28;
+  --line-strong: #4a4239;
+  --fg: #ece5da;
+  --fg-muted: #ada496;
+  --fg-subtle: #837a6d;
+  --accent: #e0a24a;
+  --accent-fg: #1a1409;
+  --discovery: #e0a24a;
+  --discovery-soft: #2e2314;
+  --mastered: #62b88d;
+  --mastered-soft: #14281e;
+  --gap: #dd7d57;
+  --gap-soft: #2e1a12;
+  --fail: #dc7a88;
+  --fail-soft: #2d171b;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f6f1e7;
+  --surface: #fbf8f1;
+  --raised: #ffffff;
+  --line: #ddd3c2;
+  --line-strong: #c4b8a3;
+  --fg: #2a241d;
+  --fg-muted: #62594d;
+  --fg-subtle: #80766a;
+  --accent: #9a5b09;
+  --accent-fg: #fffaf0;
+  --discovery: #9a5b09;
+  --discovery-soft: #f5e6c8;
+  --mastered: #2a7752;
+  --mastered-soft: #dcefe3;
+  --gap: #aa4a24;
+  --gap-soft: #f6e0d5;
+  --fail: #a93a4a;
+  --fail-soft: #f6dde0;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-discovery: var(--discovery);
+  --color-discovery-soft: var(--discovery-soft);
+  --color-mastered: var(--mastered);
+  --color-mastered-soft: var(--mastered-soft);
+  --color-gap: var(--gap);
+  --color-gap-soft: var(--gap-soft);
+  --color-fail: var(--fail);
+  --color-fail-soft: var(--fail-soft);
+
+  /* Typography: sans for UI chrome, serif for editorial reading, mono for code and numbers. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Charter, Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html { background: var(--canvas); }
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 { font-family: var(--font-serif); font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
+  h1 { font-size: 1.75rem; }
+  h2 { font-size: 1.25rem; }
+  code, kbd, pre { font-family: var(--font-mono); }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+}
+
+@layer components {
+  /* Tabular numerals for anything that counts: timers, streaks, badges. */
+  .tnum { font-variant-numeric: tabular-nums; }
+  /* Reading column with generous editorial rhythm. */
+  .prose-editorial { font-family: var(--font-serif); font-size: 1.0625rem; line-height: 1.75; max-width: 68ch; }
+}
