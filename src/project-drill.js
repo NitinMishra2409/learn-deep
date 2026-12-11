@@ -57,7 +57,7 @@ export async function handleProjectDrill(req, res, root, { now = () => new Date(
     const setup = validateSetup(problem.setup);
     const baseDir = resolve(practiceRoot ?? join(root, 'practice'));
     const folder = await createPracticeFolder(baseDir, problemId, now(), setup);
-    return json(res, 201, { path: folder, problemId, gitInit: setup.gitInit });
+    return json(res, 201, { path: folder, problemId, gitInit: setup.gitInit, files: setup.files.map(([relPath]) => relPath).sort() });
   }
 
   return false;

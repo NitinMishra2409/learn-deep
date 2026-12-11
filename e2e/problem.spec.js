@@ -453,7 +453,7 @@ test.describe('kind-specific tools and labels', () => {
     await goto('/problem?id=math-one');
     await page.getByRole('button', { name: 'Start Attempt' }).click();
     await expect(page.getByLabel('The wrong step')).toBeVisible();
-    await expect(page.getByLabel('Photos of paper work')).toBeVisible();
+    await expect(page.getByLabel('Photos of paper work')).toBeAttached();
   });
 });
 
@@ -481,7 +481,7 @@ test.describe('runner capture', () => {
   });
 });
 
-test.describe('Fresh Problem (legacy parity until the sealed mode ticket)', () => {
+test.describe('Fresh Problem: sealed mode, permanent close, Topic Wrong Path Vault', () => {
   test.use({
     appOptions: {
       setup: withAttempts(async (root) => {
@@ -496,22 +496,63 @@ test.describe('Fresh Problem (legacy parity until the sealed mode ticket)', () =
     },
   });
 
-  test('a Fresh Attempt closes only with an explicit outcome, then shows old Wrong Paths read-only', async ({ page, goto }) => {
+  const openFresh = async (page, goto) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await goto('/problem?id=fresh-one');
     await expect(page.getByRole('heading', { name: 'Fresh stars', level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'Start Attempt' }).click();
-    await expect(page.getByRole('button', { name: 'Finish Attempt' })).toHaveCount(0);
-    await expect(page.getByText('Old Wrong Paths unlock after closing this Attempt.')).toBeVisible();
+  };
+
+  test('an open Fresh Attempt is sealed and offers only a deliberate permanent close', async ({ page, goto }) => {
+    await openFresh(page, goto);
+    await expect(page.getByText('Fresh Problem · Topic History Sealed')).toBeVisible();
+    await expect(page.getByText(/stay locked until this Fresh Attempt is closed/)).toBeVisible();
     await expect(page.getByText('Old reason')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Finish Fresh Attempt' }).click();
-    await expect(page.getByText('Choose passed or failed.')).toBeVisible();
-    await page.getByLabel('Outcome').selectOption('passed');
-    await page.getByRole('button', { name: 'Finish Fresh Attempt' }).click();
-    await expect(page.getByText('Attempt closed: passed.')).toBeVisible();
-    await expect(page.getByText('Why it fails: Old reason')).toBeVisible();
-    await expect(page.getByText('This Fresh Problem has already been attempted.')).toBeVisible();
-    // Closed Fresh Attempts are sealed: no follow-up editing.
+    await expect(page.getByRole('button', { name: 'Finish Attempt' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Topic Wrong Path Vault' })).toHaveCount(0);
+    // Past Attempts do not leak Topic history either.
+    await expect(page.getByText('History for this Topic is sealed until the Fresh Attempt closes.')).toBeVisible();
+    await expect(page.getByText('Old idea')).toHaveCount(0);
+    // Choosing only opens a confirmation; "Go back" leaves the Attempt open.
+    await page.getByRole('button', { name: 'Passed', exact: true }).click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('This cannot be undone');
+    await dialog.getByRole('button', { name: 'Go back' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Passed', exact: true })).toBeVisible();
+  });
+
+  test('closing as Passed is permanent, unlocks the Vault and never offers a new Attempt', async ({ page, app, goto }) => {
+    await openFresh(page, goto);
+    await page.getByRole('button', { name: 'Passed', exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Close as Passed' }).click();
+    const outcome = page.getByRole('region', { name: 'Fresh Problem outcome' });
+    await expect(outcome).toContainText('Outcome: passed');
+    const vault = page.getByRole('region', { name: 'Topic Wrong Path Vault' });
+    await expect(vault.getByText('Old idea')).toBeVisible();
+    await expect(vault.getByText('Why it fails: Old reason')).toBeVisible();
+    await expect(page.getByText('Fresh Problem · Closed')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start Attempt' })).toHaveCount(0);
     await expect(page.getByRole('form', { name: /follow-up Wrong Path/ })).toHaveCount(0);
+    const progress = await app.getJson('/api/progress');
+    expect(JSON.stringify(progress)).not.toContain('"skillGap":true');
+    // Revisiting shows the same read-only outcome and Vault.
+    await page.reload();
+    await expect(page.getByRole('region', { name: 'Fresh Problem outcome' })).toContainText('Outcome: passed');
+    await expect(page.getByRole('region', { name: 'Topic Wrong Path Vault' }).getByText('Old idea')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start Attempt' })).toHaveCount(0);
+    await expect(page.getByText('This Fresh Problem has already been attempted.')).toBeVisible();
+  });
+
+  test('closing as Failed flags a Skill Gap on the Topic', async ({ page, app, goto }) => {
+    await openFresh(page, goto);
+    await page.getByRole('button', { name: 'Failed → Flag Skill Gap' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: /Close as Failed/ }).click();
+    await expect(page.getByRole('region', { name: 'Fresh Problem outcome' })).toContainText('Outcome: failed');
+    await expect(page.getByRole('region', { name: 'Topic Wrong Path Vault' }).getByText('Old idea')).toBeVisible();
+    const flagged = JSON.parse(await readFile(join(app.root, 'data/progress/dsa.json'), 'utf8'));
+    expect(flagged.topics.loops.skillGap).toBe(true);
+    await goto('/tracks/dsa');
+    await expect(page.getByRole('region', { name: 'Loop pattern printing, Skill Gap' })).toBeVisible();
   });
 });

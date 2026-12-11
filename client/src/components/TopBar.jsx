@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { BookOpenCheck, ChevronRight, Flame, Moon, Play, Square, Sun } from 'lucide-react';
+import { BookOpenCheck, MessageCircleQuestion, ChevronRight, Flame, Moon, Play, Square, Sun } from 'lucide-react';
 import { Badge, Button } from '../ui/index.jsx';
 import { useCurrentCrumbs } from './crumbs.jsx';
 import { catalogStore } from '../state/catalogStore.js';
@@ -9,6 +9,7 @@ import { useStore } from '../lib/store.js';
 import { useNow } from '../lib/useNow.js';
 import { targetMinutes, timerState } from '../lib/timer.js';
 import { themeStore, toggleTheme } from '../lib/theme.js';
+import { askStore, toggleAsk } from '../state/askStore.js';
 
 // The Persistent Global Top Bar. It lives in Shell, outside <Routes>, so it stays mounted
 // across every route change. To add a global action later (Ask drawer, Command Palette),
@@ -22,7 +23,8 @@ export function TopBar() {
           <span className="hidden sm:inline">Learn Deep</span>
         </Link>
         <Breadcrumbs />
-        <div className="ml-auto flex shrink-0 items-center gap-2" data-slot="actions">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2" data-slot="actions">
+          <AskButton />
           <SessionControl />
           <StreakBadge />
           <ReviewBadge />
@@ -54,12 +56,21 @@ function Breadcrumbs() {
   );
 }
 
+function AskButton() {
+  const open = useStore(askStore, (s) => s.open);
+  return (
+    <Button size="sm" variant="outline" className="px-2 md:px-3.5" onClick={toggleAsk} aria-label="Ask" aria-haspopup="dialog" aria-expanded={open} aria-keyshortcuts="Control+J Meta+J" title="Ask (Ctrl/Cmd+J)">
+      <MessageCircleQuestion aria-hidden size={15} /> <span className="hidden md:inline">Ask</span>
+    </Button>
+  );
+}
+
 function StreakBadge() {
   const streak = useStore(sessionStore, (s) => s.streak);
   return (
     <span className="tnum flex items-center gap-1 text-sm text-fg-muted" title="Days in a row with a Session">
       <Flame aria-hidden size={15} className={streak > 0 ? 'text-discovery' : 'text-fg-subtle'} />
-      {streak}-day streak
+      {streak}<span className="max-md:sr-only">-day streak</span>
     </span>
   );
 }

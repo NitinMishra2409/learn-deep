@@ -4,7 +4,7 @@ import { addWrongPath, editWrongPathAt, useProblemContext } from '../../state/pr
 import { wrongPathLabels } from '../../lib/wrongPathLabels.js';
 import { AddWrongPathForm, AlternativeCard, WrongPathCard } from './cards.jsx';
 import { SectionHeading, formatDate } from './bits.jsx';
-import { RepoLink, attemptPhotoUrl } from './tools/shared.jsx';
+import { PhotoGallery, RepoLink } from './tools/shared.jsx';
 
 // Tutor Notes: what the tutor wrote on an Attempt during Review (questions and feedback).
 export function TutorNotes({ attempt }) {
@@ -25,11 +25,13 @@ export function TutorNotes({ attempt }) {
 // start open. Closed non-Fresh Attempts accept follow-ups only: a fuller "why it fails" on an
 // existing Wrong Path, or appended Wrong Paths. Closed Fresh Attempts are read-only.
 export function HistoryPanel() {
-  const { pastAttempts, fresh, kind, lightAttemptId } = useProblemContext();
+  const { pastAttempts, fresh, kind, lightAttemptId, attempt } = useProblemContext();
+  const sealed = fresh && Boolean(attempt);
   return (
     <section aria-labelledby="history-heading" className="min-w-0">
       <SectionHeading id="history-heading">Past Attempts</SectionHeading>
-      {pastAttempts.length === 0 && <p className="text-sm text-fg-muted">None yet.</p>}
+      {sealed && <p className="text-sm text-fg-muted">History for this Topic is sealed until the Fresh Attempt closes.</p>}
+      {!sealed && pastAttempts.length === 0 && <p className="text-sm text-fg-muted">None yet.</p>}
       <div className="space-y-2">
         {pastAttempts.map((a) => <PastAttempt key={a.id} attempt={a} kind={kind} fresh={fresh} light={Boolean(lightAttemptId)} />)}
       </div>
@@ -95,13 +97,7 @@ function PastAttempt({ attempt, kind, fresh, light }) {
         {attempt.photos?.length > 0 && (
           <div>
             <h4 className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-fg-subtle">Photos of paper work</h4>
-            <div className="flex flex-wrap gap-2">
-              {attempt.photos.map((name) => (
-                <a key={name} href={attemptPhotoUrl(attempt, name)} target="_blank" rel="noopener noreferrer">
-                  <img src={attemptPhotoUrl(attempt, name)} alt={`Photo ${name}`} className="max-h-32 rounded border border-line" />
-                </a>
-              ))}
-            </div>
+            <PhotoGallery attempt={attempt} label="Paper work photos in this Attempt" />
           </div>
         )}
       </div>

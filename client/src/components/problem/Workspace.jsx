@@ -42,6 +42,10 @@ export function Workspace() {
   // A captured runner failure opens the notebook where its form is.
   useEffect(() => { if (draftId) reveal('attempt'); }, [draftId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // "Jump to First Idea" from the Ask Drawer: bring the notebook into view before it takes focus.
+  const firstIdeaRequest = useStore(problemStore, (s) => s.firstIdeaFocus);
+  useEffect(() => { if (firstIdeaRequest > 0) reveal('attempt'); }, [firstIdeaRequest]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const attempt = light ? <LightWrongPath /> : <AttemptPanel />;
   return (
     <WorkspaceContext.Provider value={actions}>
@@ -58,7 +62,7 @@ function TitleBlock({ ctx }) {
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
       <h1 className="min-w-0 truncate text-xl">{problem.title}</h1>
       <Badge>{problem.kind}</Badge>
-      {ctx.fresh && <Badge tone="accent">Fresh Problem</Badge>}
+      {ctx.fresh && <Badge tone="accent">{ctx.attempt ? 'Fresh Problem · Topic History Sealed' : ctx.pastAttempts.length ? 'Fresh Problem · Closed' : 'Fresh Problem'}</Badge>}
     </div>
   );
 }
