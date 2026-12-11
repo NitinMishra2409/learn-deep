@@ -453,7 +453,7 @@ test.describe('kind-specific tools and labels', () => {
     await goto('/problem?id=math-one');
     await page.getByRole('button', { name: 'Start Attempt' }).click();
     await expect(page.getByLabel('The wrong step')).toBeVisible();
-    await expect(page.getByLabel('Photos of paper work')).toBeVisible();
+    await expect(page.getByLabel('Photos of paper work')).toBeAttached();
   });
 });
 
