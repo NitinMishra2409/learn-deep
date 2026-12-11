@@ -68,7 +68,7 @@ export async function sendAsk(key, question) {
 export async function sendAnimate(key, request) {
   patchContext(key, { pending: request, error: null });
   try {
-    const res = await api.post('/api/ask/animate', { request });
+    const res = await api.post('/api/ask/animate', { request, problemId: key === GENERAL ? null : key });
     if (res.enabled === false) {
       patchContext(key, { pending: null, animate: false });
       return;
