@@ -136,7 +136,7 @@ test.describe('persistent Session timer', () => {
     await stale.getByRole('button', { name: 'Start 25-minute Session' }).click();
     await expect(stale.getByRole('status').filter({ hasText: 'already running' })).toBeVisible();
     await expect(stale.getByRole('timer', { name: 'Session timer' })).toBeVisible();
-    await expect(stale.getByText('Maths', { exact: true })).toBeVisible();
+    await expect(stale.getByRole('banner').getByText('Maths', { exact: true })).toBeVisible();
 
     const second = await page.request.post(app.url + '/api/sessions', { data: { track: 'dsa', kind: 'full' } });
     expect(second.status()).toBe(409);
