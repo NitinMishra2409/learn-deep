@@ -95,3 +95,64 @@ test('the streak is zero after a missed day, and with no log at all', async (t) 
   await writeFile(join(app.root, 'data/sessions.json'), JSON.stringify([logged('2026-12-05')]));
   assert.equal((await app.getJson('/api/today')).streak, 0);
 });
+
+test('GET /api/today reports the unfinished Session, and null once it is finished', async (t) => {
+  const now = clock('2026-12-07T09:00:00');
+  const app = await startServer({ now });
+  t.after(app.close);
+  let today = await app.getJson('/api/today');
+  assert.equal(today.activeSession, null);
+  assert.equal(today.now, now().toISOString());
+
+  const started = await (await app.post('/api/sessions', { track: 'dsa', kind: 'full' })).json();
+  now.set('2026-12-07T09:10:00');
+  today = await app.getJson('/api/today?x=1');
+  assert.deepEqual(today.activeSession, {
+    id: started.id, date: '2026-12-07', track: 'dsa', kind: 'full', startedAt: started.startedAt,
+  });
+
+  await app.post(`/api/sessions/${started.id}/finish`);
+  assert.equal((await app.getJson('/api/today')).activeSession, null);
+});
+
+test('starting a Session while one is unfinished is refused with the active Session, and nothing is logged', async (t) => {
+  const app = await startServer({ now: clock('2026-12-07T09:00:00') });
+  t.after(app.close);
+  const first = await (await app.post('/api/sessions', { track: 'dsa', kind: 'full' })).json();
+
+  const second = await app.post('/api/sessions', { track: 'maths', kind: 'full' });
+  assert.equal(second.status, 409);
+  const body = await second.json();
+  assert.match(body.error, /already running/);
+  assert.equal(body.activeSession.id, first.id);
+  assert.equal(body.activeSession.track, 'dsa');
+
+  // A Light Session counts too, in either order.
+  assert.equal((await app.post('/api/sessions', { track: 'dsa', kind: 'light' })).status, 409);
+  assert.equal(JSON.parse(await readFile(join(app.root, 'data/sessions.json'), 'utf8')).length, 1);
+
+  await app.post(`/api/sessions/${first.id}/finish`);
+  assert.equal((await app.post('/api/sessions', { track: 'maths', kind: 'full' })).status, 201);
+});
+
+test('a Light Session is refused while a full Session is unfinished', async (t) => {
+  const app = await startServer({
+    now: clock('2026-12-07T09:00:00'),
+    setup: (root) => writeFile(join(root, 'content/dsa/loops/topic.json'), JSON.stringify({
+      title: 'Loops', order: 1, depth: [{ id: 'why', question: 'Why loops?' }],
+    })),
+  });
+  t.after(app.close);
+  await app.post('/api/sessions', { track: 'dsa', kind: 'full' });
+  const light = await app.post('/api/light');
+  assert.equal(light.status, 409);
+  assert.ok((await light.json()).activeSession);
+});
+
+test('an old unfinished entry without a start time never blocks a new Session', async (t) => {
+  const app = await startServer({ now: clock('2026-12-07T09:00:00') });
+  t.after(app.close);
+  await writeFile(join(app.root, 'data/sessions.json'), JSON.stringify([{ ...logged('2026-12-01'), minutes: null }]));
+  assert.equal((await app.getJson('/api/today')).activeSession, null);
+  assert.equal((await app.post('/api/sessions', { track: 'dsa', kind: 'full' })).status, 201);
+});
