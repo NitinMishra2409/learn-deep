@@ -61,13 +61,15 @@ async function transcribeWith(voiceKey, askFetch, req, res) {
 const CANT_ANIMATE = "Can't animate this yet.";
 
 // An Animation: one NVIDIA model whatever ASK_PROVIDER is; a broken step script gets one retry.
-async function animateWith(animateKey, askFetch, req, res) {
+// Each refusal is logged (never the model's reply) so a Review can pick the next block to build.
+async function animateWith(animateKey, askFetch, refusalDir, now, req, res) {
   if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to animate' });
   if (!animateKey) return json(res, 200, { enabled: false });
-  const { request } = await readBody(req, { limit: 8192 });
+  const { request, problemId = null } = await readBody(req, { limit: 8192 });
   if (typeof request !== 'string' || !request.trim() || request.length > 2000) {
     throw new LearnerError(400, 'Say what to animate in 1–2000 characters');
   }
+  let reason = 'failed-check';
   const messages = [{ role: 'system', content: ANIMATION_PROMPT }, { role: 'user', content: request }];
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let text;
@@ -78,11 +80,12 @@ async function animateWith(animateKey, askFetch, req, res) {
       throw new LearnerError(502, 'Animations are unavailable. Please try again.');
     }
     const script = parseStepScript(text);
-    if (typeof script?.block === 'string' && !knownBlock(script.block)) break;
+    if (typeof script?.block === 'string' && !knownBlock(script.block)) { reason = 'unknown-block'; break; }
     const problem = checkStepScript(script);
     if (!problem) return json(res, 200, { enabled: true, animation: cleanStepScript(script) });
     messages.push({ role: 'assistant', content: text }, { role: 'user', content: `That step script is broken: ${problem} Reply with the corrected JSON only.` });
   }
+  await writeJsonAtomic(join(refusalDir, `${randomUUID()}.json`), { timestamp: now().toISOString(), request, problemId, reason });
   return json(res, 200, { enabled: true, animation: null, message: CANT_ANIMATE });
 }
 
@@ -135,7 +138,7 @@ export function createAsk(root, { now, askFetch = fetch }) {
   return async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/api/ask/transcribe') return transcribeWith(voice && voiceKey, askFetch, req, res);
-    if (url.pathname === '/api/ask/animate') return animateWith(animateKey, askFetch, req, res);
+    if (url.pathname === '/api/ask/animate') return animateWith(animateKey, askFetch, join(root, 'data', 'animation-refusals'), now, req, res);
     if (url.pathname !== '/api/ask') return false;
     if (req.method === 'GET') {
       return json(res, 200, { enabled, voice, animate: Boolean(animateKey), exchanges: await history(url.searchParams.get('problemId')) });
