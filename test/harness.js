@@ -25,6 +25,10 @@ export async function startServer({ setup, ...options } = {}) {
       body: body === undefined ? undefined : JSON.stringify(body),
     }),
     post: (path, body) => fetch(url + path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
-    close: () => new Promise((resolve) => server.close(resolve)),
+    // Also drops keep-alive connections (browsers keep them open), so close never hangs.
+    close: () => new Promise((resolve) => {
+      server.close(resolve);
+      server.closeAllConnections();
+    }),
   };
 }
