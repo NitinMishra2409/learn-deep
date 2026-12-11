@@ -100,6 +100,7 @@ export async function saveAttempt(dataDir, problemId, attemptId, fields, beforeS
   try {
     return await updateJson(attemptFile(dataDir, problemId, attemptId), async (attempt) => {
       await beforeSave(attempt);
+      if (attempt.status === 'closed') checkFollowUp(attempt, fields);
       const now = new Date().toISOString();
       return { ...attempt, ...fields, updatedAt: now, ...(fields.status === 'closed' && { closedAt: now }) };
     });
@@ -107,6 +108,24 @@ export async function saveAttempt(dataDir, problemId, attemptId, fields, beforeS
     if (err.code === 'ENOENT') throw new LearnerError(404, `No Attempt "${attemptId}" on this Problem`);
     throw err;
   }
+}
+
+// A closed Attempt is a finished record: after Review the learner may only answer
+// follow-up questions, i.e. expand why an existing Wrong Path fails or append new
+// Wrong Paths. Existing Wrong Paths keep their description and runner evidence
+// (`code`, `failingCase`); nothing is deleted and no other field changes.
+// (Closed Fresh Attempts never get here: src/fresh.js refuses every save.)
+function checkFollowUp(attempt, fields) {
+  const refuse = () => new LearnerError(409,
+    'A closed Attempt only accepts follow-ups: a fuller "whyItFails" on an existing Wrong Path, or new Wrong Paths');
+  if (Object.keys(fields).some((key) => key !== 'wrongPaths')) throw refuse();
+  const before = attempt.wrongPaths ?? [];
+  const after = fields.wrongPaths ?? before;
+  if (after.length < before.length) throw refuse();
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  before.forEach((old, i) => {
+    if (old.description !== after[i].description || !same(old.code, after[i].code) || !same(old.failingCase, after[i].failingCase)) throw refuse();
+  });
 }
 
 // Returns what is wrong with `fields`, or null.
