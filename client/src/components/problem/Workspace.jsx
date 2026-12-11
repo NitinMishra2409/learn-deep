@@ -58,7 +58,7 @@ function TitleBlock({ ctx }) {
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
       <h1 className="min-w-0 truncate text-xl">{problem.title}</h1>
       <Badge>{problem.kind}</Badge>
-      {ctx.fresh && <Badge tone="accent">Fresh Problem</Badge>}
+      {ctx.fresh && <Badge tone="accent">{ctx.attempt ? 'Fresh Problem · Topic History Sealed' : ctx.pastAttempts.length ? 'Fresh Problem · Closed' : 'Fresh Problem'}</Badge>}
     </div>
   );
 }
