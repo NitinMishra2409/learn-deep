@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <!-- The server fills in `content` with where the SPA is mounted (see src/spa.js); empty in dev. -->
+  <meta name="learn-deep-base" content="">
+  <title>Learn Deep</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script>
+    // Apply the saved theme before first paint so there is no dark/light flash.
+    try {
+      var theme = localStorage.getItem('learn-deep-theme');
+      document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+</html>
