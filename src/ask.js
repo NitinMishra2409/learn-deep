@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { LearnerError, listAttempts, writeJsonAtomic } from './learner.js';
+import { LearnerError, listAttempts, writeFileAtomic, writeJsonAtomic } from './learner.js';
 import { assertProblemUnlocked, loadProgress } from './progress.js';
 import { solutionMissing } from './solution.js';
 import { json, readBody, readRaw } from './http.js';
 
+const keyNames = { sarvam: 'SARVAM_API_KEY', claude: 'ANTHROPIC_API_KEY', nvidia: 'NVIDIA_API_KEY' };
+
 // Ignore inherited keys: Ask credentials come only from this root's .env.
 function configuration(root) {
-  const keyNames = { sarvam: 'SARVAM_API_KEY', claude: 'ANTHROPIC_API_KEY', nvidia: 'NVIDIA_API_KEY' };
   const names = ['ASK_PROVIDER', 'DEEPGRAM_API_KEY', ...Object.values(keyNames)];
   const previous = names.map((name) => process.env[name]);
   try {
@@ -54,12 +55,51 @@ async function transcribeWith(voiceKey, askFetch, req, res) {
   return json(res, 200, { enabled: true, transcript });
 }
 
+async function readOptional(file) {
+  try {
+    return await readFile(file, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+// Ask setup from the SPA. Key values go into root/.env and never come back out.
+// JSON-only, so another site's form or simple fetch can't post here without a CORS preflight.
+async function saveSettings(root, req) {
+  if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new LearnerError(415, 'Send Ask settings as JSON');
+  const body = await readBody(req, { limit: 4096 });
+  if (body.skip === true) return writeJsonAtomic(join(root, 'data', 'ask-setup.json'), { skipped: true });
+  // Unquoted .env values: no whitespace, quotes, # or backslashes, so the line parses back unchanged.
+  const valid = (key) => typeof key === 'string' && /^[^\s#'"`\\]{1,500}$/.test(key.trim());
+  const { provider, key, deepgramKey } = body;
+  if (!Object.hasOwn(keyNames, provider)) throw new LearnerError(400, 'Choose Sarvam, Claude or NVIDIA');
+  if (!valid(key) || (deepgramKey !== undefined && !valid(deepgramKey))) {
+    throw new LearnerError(400, 'Keys must be one line of text with no spaces');
+  }
+  const set = { ASK_PROVIDER: provider, [keyNames[provider]]: key.trim() };
+  if (deepgramKey !== undefined) set.DEEPGRAM_API_KEY = deepgramKey.trim();
+  const file = join(root, '.env');
+  const old = ((await readOptional(file)) ?? '').replace(/\n+$/, '');
+  const kept = (old ? old.split('\n') : [])
+    .filter((line) => !Object.hasOwn(set, line.match(/^\s*(?:export\s+)?([\w.-]+)\s*=/)?.[1]));
+  await writeFileAtomic(file, [...kept, ...Object.entries(set).map(([k, v]) => `${k}=${v}`)].join('\n') + '\n', { mode: 0o600 });
+}
+
 // One atomic file per exchange avoids a shared log read-modify-write race.
 export function createAsk(root, { now, askFetch = fetch }) {
-  const { provider, key, voiceKey } = configuration(root);
-  const enabled = Boolean(key);
-  const voice = Boolean(enabled && voiceKey);
+  let provider, key, voiceKey, enabled, voice;
+  const load = () => {
+    ({ provider, key, voiceKey } = configuration(root));
+    enabled = Boolean(key);
+    voice = Boolean(enabled && voiceKey);
+  };
+  load();
   const logDir = join(root, 'data', 'ask');
+  const settings = async () => ({
+    provider, hasKey: enabled, hasVoiceKey: Boolean(voiceKey),
+    skipped: Boolean(JSON.parse(await readOptional(join(root, 'data', 'ask-setup.json')) ?? '{}').skipped),
+  });
   async function history(problemId) {
     let files;
     try {
@@ -74,6 +114,13 @@ export function createAsk(root, { now, askFetch = fetch }) {
   }
   return async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/api/ask/settings') {
+      if (req.method === 'POST') {
+        await saveSettings(root, req);
+        load();
+      } else if (req.method !== 'GET') return json(res, 405, { error: 'Use GET or POST for Ask settings' });
+      return json(res, 200, await settings());
+    }
     if (url.pathname === '/api/ask/transcribe') return transcribeWith(voice && voiceKey, askFetch, req, res);
     if (url.pathname !== '/api/ask') return false;
     if (req.method === 'GET') {
