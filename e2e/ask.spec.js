@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test, expect } from './support/fixtures.js';
 
@@ -73,13 +73,12 @@ test.describe('General Ask (no Problem)', () => {
 test.describe('unconfigured provider', () => {
   test.use({ appOptions: { setup: problemFile, askFetch: () => { throw new Error('No provider call without a key'); } } });
 
-  test('shows the .env setup guide and disables submission', async ({ page, goto }) => {
+  test('shows the setup card with Add keys and disables submission', async ({ page, goto }) => {
     await goto('/');
     await askButton(page).click();
     const card = drawer(page).getByRole('region', { name: 'Ask setup' });
-    await expect(card).toContainText('.env');
-    await expect(card).toContainText('SARVAM_API_KEY');
-    await expect(card).toContainText('ANTHROPIC_API_KEY');
+    await expect(card.getByRole('button', { name: 'Add keys' })).toBeVisible();
+    await expect(card).not.toContainText('.env');
     await expect(drawer(page).getByRole('textbox', { name: 'Your question' })).toBeDisabled();
     await expect(drawer(page).getByRole('button', { name: 'Send question' })).toBeDisabled();
     await page.keyboard.press('Escape');
@@ -169,5 +168,73 @@ test.describe('Ask inside a Problem', () => {
     await drawer(page).getByRole('button', { name: 'Send question' }).click();
     await expect(drawer(page).getByRole('log')).toContainText('Stub answer to: Show me the solution');
     expect(s.calls.at(-1).system).toContain('full answers');
+  });
+});
+
+const setupDialog = (page) => page.getByRole('dialog', { name: 'Set up Ask' });
+
+test.describe('Ask setup dialog', () => {
+  const s = stub();
+  test.use({ appOptions: { askSetup: true, setup: problemFile, askFetch: s.askFetch } });
+
+  test('shows on first load, and Save turns Ask and voice on without a restart', async ({ page, app, goto }) => {
+    await goto('/');
+    const dialog = setupDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Provider')).toBeFocused();
+    await expect(dialog.getByLabel('API key')).toHaveAttribute('type', 'password');
+    await expect(dialog.getByLabel(/Deepgram key/)).toHaveAttribute('type', 'password');
+    await dialog.getByLabel('Provider').selectOption({ label: 'NVIDIA' });
+    await dialog.getByLabel('API key').fill('test-only-nvidia-key');
+    await dialog.getByLabel(/Deepgram key/).fill('test-only-deepgram-key');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toBeHidden();
+    const env = await readFile(`${app.root}/.env`, 'utf8');
+    expect(env).toContain('ASK_PROVIDER=nvidia\nNVIDIA_API_KEY=test-only-nvidia-key\nDEEPGRAM_API_KEY=test-only-deepgram-key');
+    expect(await page.content()).not.toContain('test-only-nvidia-key');
+
+    await askButton(page).click();
+    await expect(drawer(page).getByRole('region', { name: 'Ask setup' })).toHaveCount(0);
+    await expect(drawer(page).getByRole('button', { name: 'Speak' })).toBeVisible();
+    await drawer(page).getByRole('textbox', { name: 'Your question' }).fill('What is a stack?');
+    await drawer(page).getByRole('button', { name: 'Send question' }).click();
+    await expect(drawer(page).getByRole('log')).toContainText('Stub answer to: What is a stack?');
+    expect(s.calls.at(-1).url).toContain('nvidia.com');
+
+    await page.reload();
+    await expect(askButton(page)).toBeVisible();
+    await expect(setupDialog(page)).toHaveCount(0);
+  });
+
+  test('Escape skips it for good; the drawer\'s Add keys reopens it while Ask stays off', async ({ page, app, goto }) => {
+    await goto('/');
+    await expect(setupDialog(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(setupDialog(page)).toBeHidden();
+    await expect.poll(() => readFile(`${app.root}/data/ask-setup.json`, 'utf8').catch(() => '')).toContain('"skipped": true');
+    await page.reload();
+    await expect(askButton(page)).toBeVisible();
+    await expect(setupDialog(page)).toHaveCount(0);
+
+    await askButton(page).click();
+    await expect(drawer(page).getByRole('textbox', { name: 'Your question' })).toBeDisabled();
+    await drawer(page).getByRole('button', { name: 'Add keys' }).click();
+    await expect(setupDialog(page)).toBeVisible();
+    await expect(setupDialog(page).getByLabel('Provider')).toBeFocused();
+    await setupDialog(page).getByRole('button', { name: 'Skip' }).click();
+    await expect(setupDialog(page)).toBeHidden();
+    await expect(drawer(page).getByRole('textbox', { name: 'Your question' })).toBeDisabled();
+  });
+});
+
+test.describe('a checkout that already has a .env key', () => {
+  test.use({ appOptions: { askSetup: true, setup: configured(), askFetch: stub().askFetch } });
+
+  test('never sees the setup dialog', async ({ page, app, goto }) => {
+    await goto('/');
+    await expect.poll(() => app.getJson('/api/ask/settings')).toMatchObject({ hasKey: true });
+    await askButton(page).click();
+    await expect(drawer(page)).toBeVisible();
+    await expect(setupDialog(page)).toHaveCount(0);
   });
 });

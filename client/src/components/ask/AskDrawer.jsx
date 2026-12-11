@@ -3,7 +3,7 @@ import { Link2, Mic, Send, Square, X } from 'lucide-react';
 import { Badge, Button, Kbd } from '../../ui/index.jsx';
 import { useStore } from '../../lib/store.js';
 import { requestFirstIdeaFocus, useProblemContext } from '../../state/problemStore.js';
-import { askStore, GENERAL, loadAsk, sendAsk, setAskDraft, setAskOpen, setAskTab, toggleAsk, transcribeAsk } from '../../state/askStore.js';
+import { askStore, GENERAL, loadAsk, openAskSetup, sendAsk, setAskDraft, setAskOpen, setAskTab, toggleAsk, transcribeAsk } from '../../state/askStore.js';
 
 // The global slide-over Ask Drawer. Mounted once in Shell (outside <Routes>), so opening or
 // closing it never unmounts a page: scroll position and unsaved Attempt text are untouched.
@@ -247,14 +247,8 @@ function SetupCard() {
   return (
     <section aria-label="Ask setup" className="mx-4 mt-3 rounded-lg border border-line-strong bg-surface p-3 text-sm">
       <h3 className="mb-1 text-base">Ask is not set up yet</h3>
-      <p className="text-fg-muted">Add an API key to the <code className="font-mono">.env</code> file in the project folder, then restart the server.</p>
-      <pre className="my-2 overflow-x-auto rounded-md bg-raised p-2 font-mono text-xs">{'ASK_PROVIDER=sarvam\nSARVAM_API_KEY=your-key-here'}</pre>
-      <p className="text-fg-muted">Or use Claude instead:</p>
-      <pre className="my-2 overflow-x-auto rounded-md bg-raised p-2 font-mono text-xs">{'ASK_PROVIDER=claude\nANTHROPIC_API_KEY=your-key-here'}</pre>
-      <p className="text-fg-muted">Or NVIDIA, with a key from build.nvidia.com:</p>
-      <pre className="my-2 overflow-x-auto rounded-md bg-raised p-2 font-mono text-xs">{'ASK_PROVIDER=nvidia\nNVIDIA_API_KEY=nvapi-your-key-here'}</pre>
-      <p className="text-fg-muted">For voice input, also add a Deepgram key:</p>
-      <pre className="my-2 overflow-x-auto rounded-md bg-raised p-2 font-mono text-xs">{'DEEPGRAM_API_KEY=your-key-here'}</pre>
+      <p className="text-fg-muted">Add a Sarvam, Claude or NVIDIA key to turn Ask on, and a Deepgram key for voice input.</p>
+      <Button size="sm" variant="primary" className="my-2" onClick={openAskSetup}>Add keys</Button>
       <p className="text-xs text-fg-subtle">Keys stay on the server and are never sent to the browser. The rest of Learn Deep works without Ask.</p>
     </section>
   );
