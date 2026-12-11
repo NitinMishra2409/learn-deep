@@ -189,6 +189,14 @@ test('invalid Ask input and unknown Attempts are rejected before any provider ca
   assert.deepEqual((await app.getJson('/api/ask')).exchanges, []);
 });
 
+test('an unknown Attempt gets 404 before the First Idea guard', async (t) => {
+  const app = await startServer({ ...withKey(), askFetch: () => assert.fail('No provider call') });
+  t.after(app.close);
+  await app.post('/api/problems/right-triangle/attempts');
+  const res = await app.post('/api/ask', { question: 'Hi', problemId: 'right-triangle', attemptId: 'missing' });
+  assert.equal(res.status, 404);
+});
+
 test('provider failures return a safe error without exposing credentials or saving an answer', async (t) => {
   for (const askFetch of [
     async () => { throw new Error('test-only-sarvam-key network failure'); },

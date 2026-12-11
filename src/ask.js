@@ -62,13 +62,17 @@ const validId = (id) => typeof id === 'string' && /^[\w-]+$/.test(id);
 
 // The guards Ask and Animations share: the Problem's Topic is unlocked and an open
 // Attempt has its First Idea. Hint-only while an Attempt is open or the Solution is locked.
-async function problemContext(root, problemId) {
+// An unknown attemptId gets its 404 before the First Idea 403.
+async function problemContext(root, problemId, attemptId = null) {
   if (problemId === null) return { attempts: [], hintOnly: false };
   const { topics, problems, tracks } = await loadProgress(root);
   const problem = problems.get(problemId);
   if (!problem) throw new LearnerError(404, 'No such Problem');
   assertProblemUnlocked(problem, topics);
   const attempts = await listAttempts(join(root, 'data'), problemId);
+  if (attemptId !== null && !attempts.some((a) => a.id === attemptId)) {
+    throw new LearnerError(404, 'No such Attempt on this Problem');
+  }
   const openAttempt = attempts.find((a) => a.status === 'open');
   if (openAttempt && !openAttempt.firstIdea?.trim()) {
     throw new LearnerError(403, 'Write your First Idea first');
@@ -207,10 +211,7 @@ export function createAsk(root, { now, askFetch = fetch }) {
     if ((problemId !== null && !validId(problemId)) || (attemptId !== null && (!validId(attemptId) || !problemId))) {
       throw new LearnerError(400, 'Use a valid Problem and Attempt id');
     }
-    const { problem, attempts, openAttempt, hintOnly } = await problemContext(root, problemId);
-    if (attemptId !== null && !attempts.some((a) => a.id === attemptId)) {
-      throw new LearnerError(404, 'No such Attempt on this Problem');
-    }
+    const { problem, openAttempt, hintOnly } = await problemContext(root, problemId, attemptId);
     const attemptOpen = Boolean(openAttempt);
     const activeId = openAttempt?.id ?? attemptId;
     const system = 'You are a helpful learning tutor.'
