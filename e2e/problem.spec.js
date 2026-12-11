@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test, expect } from './support/fixtures.js';
+import { setCode } from './support/editor.js';
 
 const put = async (root, file, data) => {
   await mkdir(dirname(join(root, file)), { recursive: true });
@@ -462,7 +463,7 @@ test.describe('runner capture', () => {
   test('Capture as Wrong Path copies the failing run into the notebook as read-only evidence', async ({ page, app, goto }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await goto(PROBLEM);
-    await page.getByLabel('C++ code').fill('#include <iostream>\nint main() { std::cout << "x\\n"; }\n');
+    await setCode(page, '#include <iostream>\nint main() { std::cout << "x\\n"; }\n');
     await page.getByRole('button', { name: 'Run test cases' }).click();
     await expect(page.getByRole('heading', { name: 'Wrong answer' })).toBeVisible({ timeout: 30000 });
     await page.getByRole('button', { name: 'Capture as Wrong Path' }).first().click();

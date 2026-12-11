@@ -41,7 +41,11 @@ const initial = {
   // The notebook shows it prefilled with its evidence and focuses "Why it fails".
   wrongPathDraft: null,
   // State of the Tools area that must survive tab switches and layout changes.
-  tool: { code: '', customInput: '', result: null, running: false },
+  // `bypassFor`: the Attempt id ('none' when there is no Attempt) for which the learner clicked through
+  // the "First Idea First" soft gate.
+  tool: { code: '', customInput: '', result: null, running: false, bypassFor: null },
+  // Bumped to ask the notebook to focus the First Idea field.
+  firstIdeaFocus: 0,
 };
 
 export const problemStore = createStore(initial);
@@ -195,6 +199,8 @@ export function startWrongPathDraft(draft) {
   problemStore.setState({ wrongPathDraft: { id: Date.now(), ...draft } });
 }
 export const clearWrongPathDraft = () => problemStore.setState({ wrongPathDraft: null });
+
+export const requestFirstIdeaFocus = () => problemStore.setState((s) => ({ firstIdeaFocus: s.firstIdeaFocus + 1 }));
 
 export const setTool = (patch) => problemStore.setState((s) => ({ tool: { ...s.tool, ...patch } }));
 

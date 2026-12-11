@@ -1,10 +1,11 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, Panel } from '../../ui/index.jsx';
 import {
   addAlternative, addWrongPath, closeAttempt, deleteAlternativeAt, deleteWrongPathAt, editAlternativeAt,
-  editWrongPathAt, flushSaves, setTextField, startAttempt, useProblemContext,
+  editWrongPathAt, flushSaves, problemStore, setTextField, startAttempt, useProblemContext,
 } from '../../state/problemStore.js';
+import { useStore } from '../../lib/store.js';
 import { fieldLabels, wrongPathLabels } from '../../lib/wrongPathLabels.js';
 import { AddAlternativeForm, AddWrongPathForm, AlternativeCard, WrongPathCard } from './cards.jsx';
 import { SaveStatus, SectionHeading, cx, fieldClass } from './bits.jsx';
@@ -60,6 +61,19 @@ function Notebook({ attempt, kind, fresh }) {
   const id = useId();
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState(null);
+  const firstIdeaRef = useRef(null);
+  const focusRequest = useStore(problemStore, (s) => s.firstIdeaFocus);
+
+  // Code Problems: a fresh, empty First Idea gets the focus (unless a captured runner failure
+  // is already waiting on its "Why it fails" field).
+  useEffect(() => {
+    const { wrongPathDraft } = problemStore.getState();
+    if (kind === 'code' && !attempt.firstIdea?.trim() && !wrongPathDraft) firstIdeaRef.current?.focus({ preventScroll: true });
+  }, [attempt.id, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The "First Idea First" soft gate asks for the same thing explicitly.
+  useEffect(() => {
+    if (focusRequest > 0) firstIdeaRef.current?.focus();
+  }, [focusRequest]);
 
   return (
     <div className="space-y-6">
@@ -70,6 +84,7 @@ function Notebook({ attempt, kind, fresh }) {
         <p id={`${id}-first-hint`} className="mb-1.5 text-xs text-fg-subtle">{fields.firstIdeaHint}</p>
         <textarea
           id={`${id}-first`}
+          ref={firstIdeaRef}
           aria-describedby={`${id}-first-hint`}
           className={cx(fieldClass, 'min-h-28 resize-y')}
           value={attempt.firstIdea ?? ''}
