@@ -76,3 +76,18 @@ test('only recorded photo files can be fetched', async (t) => {
     assert.equal((await app.get(`${photos}/${name}`)).status, 404, name);
   }
 });
+
+test('JPEG, WebP and HEIC photos are accepted and served with their own content type; exactly 10 MB is allowed', async (t) => {
+  const { app, photos } = await startWithMathsProblem();
+  t.after(app.close);
+  for (const [type, ext] of [['image/jpeg', 'jpg'], ['image/webp', 'webp'], ['image/heic', 'heic']]) {
+    const res = await upload(app, photos, type, png);
+    assert.equal(res.status, 201, type);
+    const saved = await res.json();
+    const name = saved.photos.at(-1);
+    assert.match(name, new RegExp(`\\.${ext}$`));
+    const view = await app.get(`${photos}/${name}`);
+    assert.equal(view.headers.get('content-type'), type);
+  }
+  assert.equal((await upload(app, photos, 'image/png', Buffer.alloc(10 * 1024 * 1024))).status, 201);
+});

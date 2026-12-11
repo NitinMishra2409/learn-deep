@@ -209,6 +209,7 @@ test('drill practice folder seeds files and runs git init when setup specifies t
   const created = await res.json();
   assert.equal(dirname(created.path), resolve(app.root, 'practice'));
   assert.equal(created.gitInit, true);
+  assert.deepEqual(created.files, ['README.md', 'src/app.js']);
 
   assert.equal(await readFile(join(created.path, 'README.md'), 'utf8'), '# Rebase Drill\n');
   assert.equal(await readFile(join(created.path, 'src/app.js'), 'utf8'), 'console.log("hello");\n');
