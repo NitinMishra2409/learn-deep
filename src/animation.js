@@ -4,8 +4,9 @@
 import * as array from './blocks/array.js';
 import * as grid from './blocks/grid.js';
 import * as stack from './blocks/stack.js';
+import * as tree from './blocks/tree.js';
 
-const BLOCKS = new Map([array, grid, stack].map((block) => [block.name, block]));
+const BLOCKS = new Map([array, grid, stack, tree].map((block) => [block.name, block]));
 
 export const ANIMATION_MODEL = 'poolside/laguna-xs-2.1';
 

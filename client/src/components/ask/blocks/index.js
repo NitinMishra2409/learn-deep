@@ -3,9 +3,11 @@
 import { ArrayBlock } from './ArrayBlock.jsx';
 import { GridBlock } from './GridBlock.jsx';
 import { StackBlock } from './StackBlock.jsx';
+import { TreeBlock } from './TreeBlock.jsx';
 
 export const BLOCKS = {
   array: ArrayBlock,
   grid: GridBlock,
   stack: StackBlock,
+  tree: TreeBlock,
 };
