@@ -6,7 +6,7 @@
 // `progress` is { <track-id>: <Progress file> }, each written by the tutor in Review:
 //   { topics: { <topic-id>: { breadthPassed: [problem ids], depthPassed: [question ids], skillGap: bool } } }
 //
-// Returns { <topic-id>: { status, lockedBy: [reasons], breadth: { passed, total }, depth: { passed, total } } }.
+// Returns { <topic-id>: { status, lockedBy: [reasons], breadth: { passed, total }, depth: { passed, total }, breadthPassed: [ids], depthPassed: [ids] } }.
 // status: 'mastered' (both checks passed), 'skill-gap' (mastered, then a Fresh
 // Problem failed), 'current' (open to study) or 'locked'.
 export function topicStatuses(tracks, progress) {
@@ -20,7 +20,12 @@ export function topicStatuses(tracks, progress) {
       const depth = count(topic.depth.map((d) => d.id), state.depthPassed);
       if (breadth.total > 0 && depth.total > 0 && breadth.passed === breadth.total && depth.passed === depth.total) mastered.add(topic.id);
       titles[topic.id] = topic.title;
-      result[topic.id] = { status: state.skillGap ? 'skill-gap' : 'mastered', lockedBy: [], breadth, depth };
+      // breadthPassed / depthPassed: which individual Checks are passed (ids of Breadth Check Problems / Depth Check questions).
+      result[topic.id] = {
+        status: state.skillGap ? 'skill-gap' : 'mastered', lockedBy: [], breadth, depth,
+        breadthPassed: topic.breadth.map((b) => b.problem).filter((id) => state.breadthPassed?.includes(id)),
+        depthPassed: topic.depth.map((d) => d.id).filter((id) => state.depthPassed?.includes(id)),
+      };
     }
   }
   for (const track of tracks) {
