@@ -3,8 +3,9 @@
 // Each block lives in src/blocks/<name>.js and exports { name, prompt, check(steps), clean(step) }.
 import * as array from './blocks/array.js';
 import * as graph from './blocks/graph.js';
+import * as grid from './blocks/grid.js';
 
-const BLOCKS = new Map([array, graph].map((block) => [block.name, block]));
+const BLOCKS = new Map([array, graph, grid].map((block) => [block.name, block]));
 
 export const ANIMATION_MODEL = 'poolside/laguna-xs-2.1';
 
