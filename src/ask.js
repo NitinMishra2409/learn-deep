@@ -8,7 +8,8 @@ import { json, readBody } from './http.js';
 
 // Ignore inherited keys: Ask credentials come only from this root's .env.
 function configuration(root) {
-  const names = ['ASK_PROVIDER', 'SARVAM_API_KEY', 'ANTHROPIC_API_KEY'];
+  const keyNames = { sarvam: 'SARVAM_API_KEY', claude: 'ANTHROPIC_API_KEY', nvidia: 'NVIDIA_API_KEY' };
+  const names = ['ASK_PROVIDER', ...Object.values(keyNames)];
   const previous = names.map((name) => process.env[name]);
   try {
     for (const name of names) delete process.env[name];
@@ -18,7 +19,7 @@ function configuration(root) {
       if (err.code !== 'ENOENT') throw err;
     }
     const provider = process.env.ASK_PROVIDER || 'sarvam';
-    return { provider, key: process.env[provider === 'sarvam' ? 'SARVAM_API_KEY' : 'ANTHROPIC_API_KEY'] };
+    return { provider, key: keyNames[provider] && process.env[keyNames[provider]] };
   } finally {
     names.forEach((name, i) => {
       if (previous[i] === undefined) delete process.env[name];
@@ -30,7 +31,7 @@ function configuration(root) {
 // One atomic file per exchange avoids a shared log read-modify-write race.
 export function createAsk(root, { now, askFetch = fetch }) {
   const { provider, key } = configuration(root);
-  const enabled = Boolean(key && ['sarvam', 'claude'].includes(provider));
+  const enabled = Boolean(key);
   const logDir = join(root, 'data', 'ask');
   async function history(problemId) {
     let files;
@@ -90,16 +91,20 @@ export function createAsk(root, { now, askFetch = fetch }) {
       { role: 'user', content: question },
     ];
     const claude = provider === 'claude';
+    const request = {
+      sarvam: ['https://api.sarvam.ai/v2/chat/completions', { 'api-subscription-key': key },
+        { model: 'sarvam-105b', messages, max_tokens: 1024 }],
+      claude: ['https://api.anthropic.com/v1/messages', { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+        { model: 'claude-sonnet-5-5', system, messages: messages.slice(1), max_tokens: 1024 }],
+      nvidia: ['https://integrate.api.nvidia.com/v1/chat/completions', { Authorization: `Bearer ${key}` },
+        { model: 'meta/llama-3.3-70b-instruct', messages, max_tokens: 1024 }],
+    }[provider];
     let answer;
     try {
-      const response = await askFetch(claude ? 'https://api.anthropic.com/v1/messages' : 'https://api.sarvam.ai/v2/chat/completions', {
+      const response = await askFetch(request[0], {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(claude
-          ? { 'x-api-key': key, 'anthropic-version': '2023-06-01' }
-          : { 'api-subscription-key': key }) },
-        body: JSON.stringify(claude
-          ? { model: 'claude-sonnet-5-5', system, messages: messages.slice(1), max_tokens: 1024 }
-          : { model: 'sarvam-105b', messages, max_tokens: 1024 }),
+        headers: { 'Content-Type': 'application/json', ...request[1] },
+        body: JSON.stringify(request[2]),
         signal: AbortSignal.timeout(30000),
       });
       if (!response.ok) throw new Error('Provider rejected request');
