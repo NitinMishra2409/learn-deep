@@ -4,12 +4,10 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 // Serves the built single-page app (ADR 0002): hashed assets from `clientDir`
 // and the HTML shell for every client route.
 //
-// Coexistence with the legacy pages (public/index.html, public/problem.html),
-// which stay at `/` and `/problem` until the cutover ticket (#44):
-//   - spaBase '/app' (default): the SPA lives under /app (/app, /app/tracks/dsa,
-//     /app/problem?id=..., /app/review). Legacy pages are untouched.
-//   - spaBase '': the SPA takes over /, /tracks/:id, /problem, /review. The cutover
-//     is this one default plus deleting public/*.html and their routes.
+// The SPA owns the root routes (/, /tracks/:id, /problem, /review); query strings reach the
+// client untouched. The old rollout mount `/app/...` now redirects to the same path at the
+// root (308, query kept), so bookmarks made during the rollout keep working. `spaBase` can still
+// mount the SPA under another prefix (tests do), in which case no redirect applies.
 // Assets always live at /assets/* whatever the base, so one build serves both.
 // The shell carries the base in <meta name="learn-deep-base"> for the client router.
 
@@ -27,7 +25,7 @@ const TYPES = {
 
 const NOT_BUILT = 'The web client is not built yet. Run "npm run build" (or "npm run dev" for development), then reload.';
 
-export function createSpa({ clientDir: dir, spaBase = '/app' }) {
+export function createSpa({ clientDir: dir, spaBase = '' }) {
   const clientDir = resolve(dir);
   const base = spaBase.replace(/\/+$/, '');
 
@@ -51,9 +49,17 @@ export function createSpa({ clientDir: dir, spaBase = '/app' }) {
         path.startsWith('/assets/') ? { 'Cache-Control': 'public, max-age=31536000, immutable' } : {});
     }
 
+    // Rollout mount, retired: /app and /app/... live at the root now.
+    if (base === '' && (path === '/app' || path.startsWith('/app/'))) {
+      // Collapse leading slashes so /app//host can never become a protocol-relative redirect.
+      const target = '/' + path.slice('/app'.length).replace(/^\/+/, '') + new URL(req.url, 'http://localhost').search;
+      return send(req, res, 308, 'text/plain; charset=utf-8', `Moved to ${target}`, { Location: target });
+    }
+
     // Client routes: everything under the base that is not a file request.
     const inBase = base === '' || path === base || path.startsWith(base + '/');
-    if (!inBase || extname(path)) return false;
+    // Dotfiles (/.env, /.git/...) are never client routes: they get the plain 404.
+    if (!inBase || extname(path) || path.split('/').some((seg) => seg.startsWith('.'))) return false;
     let html;
     try {
       html = await readFile(join(clientDir, 'index.html'), 'utf8');

@@ -1,9 +1,8 @@
 import { test as base, expect } from '@playwright/test';
 import { startServer } from '../../test/harness.js';
 
-// Where the SPA is mounted while the legacy pages still own / and /problem.
-// The cutover ticket flips this to '' (and the server default with it).
-export const SPA_BASE = '/app';
+// The SPA owns the root routes (/, /problem, /review, ...). Specs still build URLs with this base.
+export const SPA_BASE = '';
 
 const MINUTE = 60_000;
 

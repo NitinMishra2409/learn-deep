@@ -18,15 +18,6 @@ test('a Problem is served with its statement but not its solution', async (t) =>
   assert.equal(problem.solution, undefined);
 });
 
-test('the Problem page is served as HTML', async (t) => {
-  const app = await startServer();
-  t.after(app.close);
-  const res = await app.get('/problem?id=right-triangle');
-  assert.equal(res.status, 200);
-  assert.match(res.headers.get('content-type'), /text\/html/);
-  assert.match(await res.text(), /\/api\/problems\//);
-});
-
 test('an unknown Problem is a 404', async (t) => {
   const app = await startServer();
   t.after(app.close);

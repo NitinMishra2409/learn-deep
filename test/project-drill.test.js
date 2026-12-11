@@ -253,16 +253,9 @@ test('drill setup rejects path traversal, absolute paths, .git writes and non-dr
   assert.equal((await app.post('/api/problems/nope/practice')).status, 404);
 });
 
-test('problem page includes project/drill UI labels and local Gitea README is served', async (t) => {
+test('the local Gitea README is served', async (t) => {
   const app = await startServer();
   t.after(app.close);
-
-  const page = await (await app.get('/problem?id=right-triangle')).text();
-  assert.match(page, /What I assumed/);
-  assert.match(page, /Why it broke/);
-  assert.match(page, /Command I ran/);
-  assert.match(page, /Why it was wrong/);
-  assert.match(page, /\/gitea\/README\.md/);
 
   const giteaReadme = await app.get('/gitea/README.md');
   assert.equal(giteaReadme.status, 200);

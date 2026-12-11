@@ -53,14 +53,5 @@ test('bad content files are reported and the rest still loads', async (t) => {
   assert.match(errors.find((e) => e.includes('no-file')), /no-file\/track\.json.*missing/);
 
   // Server is still up after reporting.
-  assert.equal((await app.get('/')).status, 200);
-});
-
-test('the home page is served as HTML', async (t) => {
-  const app = await startServer();
-  t.after(app.close);
-  const res = await app.get('/');
-  assert.equal(res.status, 200);
-  assert.match(res.headers.get('content-type'), /text\/html/);
-  assert.match(await res.text(), /\/api\/tracks/);
+  assert.equal((await app.get('/api/tracks')).status, 200);
 });

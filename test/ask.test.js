@@ -12,7 +12,7 @@ test('Ask is off without a .env key and the rest of the app works', async (t) =>
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { enabled: false });
   assert.equal((await app.get('/api/tracks')).status, 200);
-  assert.equal((await app.get('/problem?id=right-triangle')).status, 200);
+  assert.equal((await app.get('/api/problems/right-triangle')).status, 200);
 });
 
 const withKey = (env = 'SARVAM_API_KEY=test-only-sarvam-key\n') => ({
@@ -205,15 +205,4 @@ test('concurrent Ask exchanges are all saved and history stays with its Problem'
   assert.ok(responses.every((res) => res.status === 200));
   assert.deepEqual((await app.getJson('/api/ask')).exchanges.map((e) => e.question).sort(), ['One', 'Three', 'Two']);
   assert.deepEqual((await app.getJson('/api/ask?problemId=right-triangle')).exchanges, []);
-});
-
-test('the Problem page includes an accessible Ask form that starts disabled', async (t) => {
-  const app = await startServer();
-  t.after(app.close);
-  const html = await (await app.get('/problem?id=right-triangle')).text();
-  assert.match(html, /<form id="ask-form">/);
-  assert.match(html, /<label for="ask-question">/);
-  assert.match(html, /id="ask-question"[^>]*disabled/);
-  assert.match(html, /id="ask-status"[^>]*role="status"/);
-  assert.match(html, /id="ask-history"[^>]*role="log"/);
 });

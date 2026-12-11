@@ -1,5 +1,4 @@
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findProblem, learnerVisibleProblem, loadContent } from './content.js';
@@ -18,14 +17,13 @@ import { handleActivity } from './activity.js';
 import { json, readBody } from './http.js';
 import { createSpa } from './spa.js';
 
-const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 const builtClientDir = fileURLToPath(new URL('../dist/client', import.meta.url));
 
 // `root` holds content/ (Tracks, Topics, Problems) and data/ (learner files).
 // `now` is injectable so tests can fix "today".
 // `clientDir` is the built SPA (npm run build); `spaBase` is where it is mounted
-// (see src/spa.js: '/app' next to the legacy pages, '' after the cutover).
-export function createServer(root, { now = () => new Date(), askFetch, practiceRoot, clientDir = builtClientDir, spaBase = '/app' } = {}) {
+// (see src/spa.js: '' = the root routes, the default; tests may mount it elsewhere).
+export function createServer(root, { now = () => new Date(), askFetch, practiceRoot, clientDir = builtClientDir, spaBase = '' } = {}) {
   const handleSpa = createSpa({ clientDir, spaBase });
   const handleAsk = createAsk(root, { now, askFetch });
   const contentDir = join(root, 'content');
@@ -65,10 +63,6 @@ export function createServer(root, { now = () => new Date(), askFetch, practiceR
         if (req.method === 'PATCH' && attemptId) {
           return json(res, 200, await saveAttempt(dataDir, problemId, attemptId, await readBody(req)));
         }
-      }
-      if (req.method === 'GET' && (path === '/' || path === '/problem')) {
-        const page = path === '/' ? 'index.html' : 'problem.html';
-        return send(res, 200, 'text/html; charset=utf-8', await readFile(join(publicDir, page)));
       }
       send(res, 404, 'text/plain', 'Not found');
     } catch (err) {

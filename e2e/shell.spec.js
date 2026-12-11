@@ -186,16 +186,3 @@ test.describe('persistent Session timer', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Session saved · 28 min' })).toBeVisible();
   });
 });
-
-test.describe('legacy pages and server routes during rollout', () => {
-  test('the classic home and Problem pages and the Gitea guide still work', async ({ page, app }) => {
-    await page.goto(app.url + '/');
-    await expect(page.getByRole('heading', { name: 'learn-deep' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Start 25-minute Session' })).toBeVisible();
-    const guide = await page.request.get(app.url + '/gitea/README.md');
-    expect(guide.status()).toBe(200);
-    expect(await guide.text()).toContain('Local fake GitHub (Gitea)');
-    expect((await page.request.get(app.url + '/api/tracks')).status()).toBe(200);
-    expect((await page.request.get(app.url + '/problem?id=right-triangle')).status()).toBe(200);
-  });
-});

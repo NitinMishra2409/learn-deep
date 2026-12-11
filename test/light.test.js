@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { startServer } from './harness.js';
+import { fakeClient, startServer } from './harness.js';
 
 const write = async (root, path, value) => {
   await mkdir(join(root, path, '..'), { recursive: true });
@@ -22,7 +22,7 @@ test('a Light Session starts on a clean checkout without data/', async (t) => {
 });
 
 test('a Light Session offers one old Attempt, logs light and counts immediately toward the streak', async (t) => {
-  const app = await startServer({ now });
+  const app = await startServer({ now, clientDir: await fakeClient() });
   t.after(app.close);
   const attempt = await (await app.post('/api/problems/right-triangle/attempts')).json();
   await write(app.root, `data/attempts/right-triangle/${attempt.id}.json`, {
@@ -44,8 +44,10 @@ test('a Light Session offers one old Attempt, logs light and counts immediately 
   });
   assert.equal(saved.status, 200);
   assert.equal((await saved.json()).tutorNote, 'Keep this');
-  assert.match(await (await app.get('/')).text(), /Start Light Session/);
-  assert.match(await (await app.get(task.href)).text(), /lightAttempt/);
+  // The task link opens inside the SPA, query string intact.
+  const link = await app.get(task.href);
+  assert.equal(link.status, 200);
+  assert.match(await link.text(), /spa-shell/);
   const log = JSON.parse(await readFile(join(app.root, 'data/sessions.json'), 'utf8'));
   assert.equal(log[0].id, session.id);
 });
