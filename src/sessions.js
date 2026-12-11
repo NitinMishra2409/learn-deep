@@ -48,6 +48,9 @@ export async function handleSessions(req, res, root, now) {
       now: today.toISOString(),
       streak: streak(log, today),
       suggested: suggest(tracks, today),
+      // Weekly rhythm: week[0..6] (Monday first) are the Track ids suggested each day.
+      weekday: (today.getDay() + 6) % 7,
+      week: Array.from({ length: 7 }, (_, day) => suggest(tracks, day)),
       activeSession: activeSession(log),
     });
   }
@@ -100,11 +103,12 @@ export function activeSession(log) {
 // repeats if the weights don't add up to 7. Weight-0 Tracks share the days
 // of the heaviest Track. DSA 4, Web Dev 2, Dev Tools 1, Maths 0 gives
 // Mon-Thu DSA + Maths, Fri-Sat Web Dev, Sun Dev Tools.
-function suggest(tracks, today) {
+function suggest(tracks, weekdayOrDate) {
+  const day = typeof weekdayOrDate === 'number' ? weekdayOrDate : (weekdayOrDate.getDay() + 6) % 7; // Monday = 0
   const ranked = tracks.filter((t) => t.weight > 0).sort((a, b) => b.weight - a.weight || a.id.localeCompare(b.id));
   const slots = ranked.flatMap((t) => Array(Math.round(t.weight)).fill(t.id));
   if (!slots.length) return [];
-  const id = slots[((today.getDay() + 6) % 7) % slots.length]; // Monday = 0
+  const id = slots[day % slots.length];
   const sharing = id === ranked[0].id ? tracks.filter((t) => t.weight === 0).map((t) => t.id) : [];
   return [id, ...sharing];
 }
