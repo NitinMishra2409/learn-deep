@@ -88,27 +88,26 @@ function conceptSlug(request) {
 
 // An Animation: one NVIDIA model whatever ASK_PROVIDER is; a broken step script gets one retry.
 // Each refusal is logged (never the model's reply) so a Review can pick the next block to build.
-// Saved (ADR 0003) as data/animations/<Topic id or concept slug>.json and replayed unless regenerate is set.
+// Saved (ADR 0003) as data/animations/<Topic id or concept slug>[--<Problem id>].json and replayed unless regenerate is set.
 // Hint-only (as for Ask): the model gets the Problem's Topic, never its statement or input.
 async function animateWith(root, animateKey, askFetch, now, req, res) {
   if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to animate' });
   if (!animateKey) return json(res, 200, { enabled: false });
-  const { request, problemId = null, topicId = null, regenerate = false } = await readBody(req, { limit: 8192 });
+  const { request, problemId = null, regenerate = false } = await readBody(req, { limit: 8192 });
   if (typeof request !== 'string' || !request.trim() || request.length > 2000) {
     throw new LearnerError(400, 'Say what to animate in 1–2000 characters');
   }
-  const validOrNull = (id) => id === null || validId(id);
-  if (!validOrNull(problemId) || !validOrNull(topicId) || typeof regenerate !== 'boolean') {
-    throw new LearnerError(400, 'Use a valid Problem and Topic id');
+  if ((problemId !== null && !validId(problemId)) || typeof regenerate !== 'boolean') {
+    throw new LearnerError(400, 'Use a valid Problem id');
   }
   const { problem: current, topic: problemTopic, hintOnly } = await problemContext(root, problemId);
-  if (topicId !== null) {
-    const { tracks } = await loadProgress(root);
-    if (!tracks.some((track) => track.topics.some((t) => t.id === topicId))) throw new LearnerError(404, 'No such Topic');
-  }
-  const topic = topicId ?? current?.topic;
-  // A solved Problem's Animation may show its input, so it never shares the Topic's file that hint-only requests replay.
-  const name = current && !hintOnly ? `${topic}--${problemId}` : topic ?? conceptSlug(request);
+  // Keyed by what was asked: a Topic's id when the request names that Topic (by id or title), else the concept slug.
+  const slug = conceptSlug(request);
+  const { tracks } = await loadProgress(root);
+  const named = tracks.flatMap((t) => t.topics).find((t) => t.id === slug || conceptSlug(t.title) === slug);
+  const key = named?.id ?? slug;
+  // A solved Problem's Animation may show its input, so it never shares the file that hint-only requests replay.
+  const name = current && !hintOnly ? `${key}--${problemId}` : key;
   const file = join(root, 'data', 'animations', `${name}.json`);
   if (!regenerate) {
     try {
@@ -119,7 +118,7 @@ async function animateWith(root, animateKey, askFetch, now, req, res) {
   }
   let reason = 'failed-check';
   const system = ANIMATION_PROMPT + (!current ? ''
-    : hintOnly ? `\n\nThe learner is working on a Problem in the Topic "${problemTopic.title}" and has not solved it yet. Animate the Topic's idea on a generic example of your own; never use the Problem's input.`
+    : hintOnly ? `\n\nThe learner is working on a Problem in the Topic "${problemTopic?.title ?? current.topic}" and has not solved it yet. Animate the Topic's idea on a generic example of your own; never use the Problem's input.`
       : `\n\nThe learner has solved this Problem, so you may use the Problem's own input.\nProblem: ${current.title}\n${current.statement}`);
   const messages = [{ role: 'system', content: system }, { role: 'user', content: request }];
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -132,13 +131,13 @@ async function animateWith(root, animateKey, askFetch, now, req, res) {
     }
     const script = parseStepScript(text);
     if (typeof script?.block === 'string' && !knownBlock(script.block)) { reason = 'unknown-block'; break; }
-    const problem = checkStepScript(script);
-    if (!problem) {
+    const broken = checkStepScript(script);
+    if (!broken) {
       const animation = cleanStepScript(script);
       await writeJsonAtomic(file, animation);
       return json(res, 200, { enabled: true, animation });
     }
-    messages.push({ role: 'assistant', content: text }, { role: 'user', content: `That step script is broken: ${problem} Reply with the corrected JSON only.` });
+    messages.push({ role: 'assistant', content: text }, { role: 'user', content: `That step script is broken: ${broken} Reply with the corrected JSON only.` });
   }
   await writeJsonAtomic(join(root, 'data', 'animation-refusals', `${randomUUID()}.json`), { timestamp: now().toISOString(), request, problemId, reason });
   return json(res, 200, { enabled: true, animation: null, message: CANT_ANIMATE });

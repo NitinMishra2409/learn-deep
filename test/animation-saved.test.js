@@ -43,19 +43,44 @@ test('a free-form Animation is saved under a concept slug and replayed without a
   assert.equal(calls.length, 1);
 });
 
-test('a request with a Topic, or a Problem, is saved under that Topic id', async (t) => {
+test('a request that names a Topic is saved under that Topic id, by id or by title', async (t) => {
   const { calls, options } = animateWith([script('Loops'), script('Arrays')]);
   const app = await startServer(options);
   t.after(app.close);
-  await app.post('/api/ask/animate', { request: 'animate nested loops', problemId: 'right-triangle' });
+  await app.post('/api/ask/animate', { request: 'Animate loops' });
   assert.deepEqual(await saved(app.root, 'loops'), script('Loops'));
-  const reused = await (await app.post('/api/ask/animate', { request: 'something else', topicId: 'loops' })).json();
+  const reused = await (await app.post('/api/ask/animate', { request: 'animate Loop pattern printing' })).json();
   assert.deepEqual(reused.animation, script('Loops'));
   assert.equal(calls.length, 1);
 
-  await app.post('/api/ask/animate', { request: 'animate two pointers', topicId: 'arrays' });
+  await app.post('/api/ask/animate', { request: 'animate arrays' });
   assert.deepEqual(await saved(app.root, 'arrays'), script('Arrays'));
   assert.deepEqual((await readdir(join(app.root, 'data', 'animations'))).sort(), ['arrays.json', 'loops.json']);
+});
+
+test('inside a Problem the key follows the request, not the Problem\'s Topic', async (t) => {
+  const { calls, options } = animateWith([script('Loops'), script('Closures')]);
+  const app = await startServer(options);
+  t.after(app.close);
+  await app.post('/api/ask/animate', { request: 'animate loops' });
+  const res = await (await app.post('/api/ask/animate', { request: 'animate closures', problemId: 'right-triangle' })).json();
+  assert.deepEqual(res.animation, script('Closures'));
+  assert.equal(calls.length, 2);
+  assert.deepEqual(await saved(app.root, 'loops'), script('Loops'));
+  assert.deepEqual(await saved(app.root, 'closures'), script('Closures'));
+});
+
+test('a solved Problem\'s Animation is saved under the requested key plus the Problem id', async (t) => {
+  const { options } = animateWith([script('Loops')]);
+  const app = await startServer(options);
+  t.after(app.close);
+  const attempt = await (await app.post('/api/problems/right-triangle/attempts')).json();
+  await app.request('PATCH', `/api/problems/right-triangle/attempts/${attempt.id}`, {
+    firstIdea: 'Use a loop for each row.', status: 'closed',
+    wrongPaths: [{ description: 'Print a square', whyItFails: 'Rows must grow' }],
+  });
+  await app.post('/api/ask/animate', { request: 'animate loops', problemId: 'right-triangle' });
+  assert.deepEqual(await readdir(join(app.root, 'data', 'animations')), ['loops--right-triangle.json']);
 });
 
 test('regenerate calls the model again and overwrites the saved Animation', async (t) => {
@@ -80,11 +105,10 @@ test('a refused regenerate keeps the saved Animation', async (t) => {
   assert.deepEqual(await saved(app.root, 'binary-search'), script('First'));
 });
 
-test('bad Topic and Problem ids are refused before any model call', async (t) => {
+test('bad Problem ids are refused before any model call', async (t) => {
   const app = await startServer({ ...animateWith([]).options, askFetch: () => assert.fail('No provider call') });
   t.after(app.close);
   for (const [body, status] of [
-    [{ request: 'x', topicId: '../outside' }, 400], [{ request: 'x', topicId: 'missing' }, 404],
     [{ request: 'x', problemId: '../outside' }, 400], [{ request: 'x', problemId: 'missing' }, 404],
     [{ request: 'x', regenerate: 'yes' }, 400],
   ]) {
