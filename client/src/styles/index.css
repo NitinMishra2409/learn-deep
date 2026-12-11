@@ -116,3 +116,9 @@
   /* Reading column with generous editorial rhythm. */
   .prose-editorial { font-family: var(--font-serif); font-size: 1.0625rem; line-height: 1.75; max-width: 68ch; }
 }
+
+/* Ask Drawer: slides in from the right unless the learner prefers reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .ask-drawer[open] { animation: ask-slide-in 160ms ease-out; }
+}
+@keyframes ask-slide-in { from { transform: translateX(2rem); opacity: 0; } to { transform: none; opacity: 1; } }

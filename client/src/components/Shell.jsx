@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { TopBar } from './TopBar.jsx';
+import { AskDrawer } from './ask/AskDrawer.jsx';
 import { CrumbsProvider } from './crumbs.jsx';
 import { refreshCatalog, refreshReviewCount } from '../state/catalogStore.js';
 import { refreshSession } from '../state/sessionStore.js';
@@ -40,6 +41,7 @@ export function Shell() {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-raised focus:px-3 focus:py-2">Skip to content</a>
       <TopBar />
       <Outlet />
+      <AskDrawer />
     </CrumbsProvider>
   );
 }
