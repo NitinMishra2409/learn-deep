@@ -5,8 +5,11 @@ import * as array from './blocks/array.js';
 import * as grid from './blocks/grid.js';
 import * as stack from './blocks/stack.js';
 import * as tree from './blocks/tree.js';
+import * as linkedList from './blocks/linked-list.js';
+import * as hashMap from './blocks/hash-map.js';
+import * as text from './blocks/text.js';
 
-const BLOCKS = new Map([array, grid, stack, tree].map((block) => [block.name, block]));
+const BLOCKS = new Map([array, grid, stack, tree, linkedList, hashMap, text].map((block) => [block.name, block]));
 
 export const ANIMATION_MODEL = 'poolside/laguna-xs-2.1';
 
