@@ -2,11 +2,13 @@
 // the server checks it against that block's rules before the client draws it.
 // Each block lives in src/blocks/<name>.js and exports { name, prompt, check(steps), clean(step) }.
 import * as array from './blocks/array.js';
+import * as grid from './blocks/grid.js';
+import * as stack from './blocks/stack.js';
 import * as linkedList from './blocks/linked-list.js';
 import * as hashMap from './blocks/hash-map.js';
 import * as text from './blocks/text.js';
 
-const BLOCKS = new Map([array, linkedList, hashMap, text].map((block) => [block.name, block]));
+const BLOCKS = new Map([array, grid, stack, linkedList, hashMap, text].map((block) => [block.name, block]));
 
 export const ANIMATION_MODEL = 'poolside/laguna-xs-2.1';
 
