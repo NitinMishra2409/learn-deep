@@ -7,6 +7,7 @@ import { createStore } from '../lib/store.js';
 //   activeSession null or { id, date, track, kind, startedAt }  (from GET /api/today)
 //   streak        daily streak (days)
 //   suggested     today's weight-suggested Track ids, first is the pre-selection
+//   week          7 arrays (Mon..Sun) of the weight-suggested Track ids per weekday; weekday is today's index
 //   offsetMs      server clock minus client clock, for exact countdowns (lib/timer.js)
 //   notice        last user-facing message, e.g. { kind: 'finished' | 'conflict' | 'error', text }
 //
@@ -18,6 +19,8 @@ export const sessionStore = createStore({
   activeSession: null,
   streak: 0,
   suggested: [],
+  week: [],
+  weekday: 0,
   offsetMs: 0,
   notice: null,
 });
@@ -28,6 +31,8 @@ function apply(today) {
     activeSession: today.activeSession ?? null,
     streak: today.streak,
     suggested: today.suggested ?? [],
+    week: today.week ?? [],
+    weekday: today.weekday ?? 0,
     offsetMs: today.now ? new Date(today.now).getTime() - Date.now() : 0,
   });
 }
