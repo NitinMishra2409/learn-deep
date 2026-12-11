@@ -82,9 +82,11 @@ test('Session writes preserve a corrupt log and recover their queue after an err
   await assert.rejects(start, SyntaxError);
   assert.equal(await readFile(file, 'utf8'), '{broken');
   await rm(file);
+  // Concurrent starts are serialised and only one unfinished Session may exist.
   const responses = await Promise.all([start(), start(), start()]);
-  assert.ok(responses.every((res) => res.status === 201));
-  assert.equal(JSON.parse(await readFile(file, 'utf8')).length, 3);
+  assert.equal(responses.filter((res) => res.status === 201).length, 1);
+  assert.equal(responses.filter((res) => res.status === 409).length, 2);
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).length, 1);
 });
 
 for (const [name, attemptFields, hintOnly] of [
