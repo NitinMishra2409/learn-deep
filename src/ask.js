@@ -58,6 +58,25 @@ async function transcribeWith(voiceKey, askFetch, req, res) {
   return json(res, 200, { enabled: true, transcript });
 }
 
+const validId = (id) => typeof id === 'string' && /^[\w-]+$/.test(id);
+
+// The guards Ask and Animations share: the Problem's Topic is unlocked and an open
+// Attempt has its First Idea. Hint-only while an Attempt is open or the Solution is locked.
+async function problemContext(root, problemId) {
+  if (problemId === null) return { attempts: [], hintOnly: false };
+  const { topics, problems, tracks } = await loadProgress(root);
+  const problem = problems.get(problemId);
+  if (!problem) throw new LearnerError(404, 'No such Problem');
+  assertProblemUnlocked(problem, topics);
+  const attempts = await listAttempts(join(root, 'data'), problemId);
+  const openAttempt = attempts.find((a) => a.status === 'open');
+  if (openAttempt && !openAttempt.firstIdea?.trim()) {
+    throw new LearnerError(403, 'Write your First Idea first');
+  }
+  const topic = tracks.flatMap((t) => t.topics).find((t) => t.id === problem.topic);
+  return { problem, topic, attempts, openAttempt, hintOnly: Boolean(openAttempt) || solutionMissing(attempts).length > 0 };
+}
+
 const CANT_ANIMATE = "Can't animate this yet.";
 
 // A stable file name for a free-form request: "Animate Binary Search!" -> "binary-search".
@@ -70,6 +89,7 @@ function conceptSlug(request) {
 // An Animation: one NVIDIA model whatever ASK_PROVIDER is; a broken step script gets one retry.
 // Each refusal is logged (never the model's reply) so a Review can pick the next block to build.
 // Saved (ADR 0003) as data/animations/<Topic id or concept slug>.json and replayed unless regenerate is set.
+// Hint-only (as for Ask): the model gets the Problem's Topic, never its statement or input.
 async function animateWith(root, animateKey, askFetch, now, req, res) {
   if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to animate' });
   if (!animateKey) return json(res, 200, { enabled: false });
@@ -77,23 +97,19 @@ async function animateWith(root, animateKey, askFetch, now, req, res) {
   if (typeof request !== 'string' || !request.trim() || request.length > 2000) {
     throw new LearnerError(400, 'Say what to animate in 1–2000 characters');
   }
-  const validId = (id) => id === null || (typeof id === 'string' && /^[\w-]+$/.test(id));
-  if (!validId(problemId) || !validId(topicId) || typeof regenerate !== 'boolean') {
+  const validOrNull = (id) => id === null || validId(id);
+  if (!validOrNull(problemId) || !validOrNull(topicId) || typeof regenerate !== 'boolean') {
     throw new LearnerError(400, 'Use a valid Problem and Topic id');
   }
-  let topic = topicId;
-  if (problemId !== null || topicId !== null) {
-    const { problems, tracks } = await loadProgress(root);
-    if (topicId !== null && !tracks.some((track) => track.topics.some((t) => t.id === topicId))) {
-      throw new LearnerError(404, 'No such Topic');
-    }
-    if (problemId !== null) {
-      const problem = problems.get(problemId);
-      if (!problem) throw new LearnerError(404, 'No such Problem');
-      topic ??= problem.topic;
-    }
+  const { problem: current, topic: problemTopic, hintOnly } = await problemContext(root, problemId);
+  if (topicId !== null) {
+    const { tracks } = await loadProgress(root);
+    if (!tracks.some((track) => track.topics.some((t) => t.id === topicId))) throw new LearnerError(404, 'No such Topic');
   }
-  const file = join(root, 'data', 'animations', `${topic ?? conceptSlug(request)}.json`);
+  const topic = topicId ?? current?.topic;
+  // A solved Problem's Animation may show its input, so it never shares the Topic's file that hint-only requests replay.
+  const name = current && !hintOnly ? `${topic}--${problemId}` : topic ?? conceptSlug(request);
+  const file = join(root, 'data', 'animations', `${name}.json`);
   if (!regenerate) {
     try {
       return json(res, 200, { enabled: true, animation: JSON.parse(await readFile(file, 'utf8')) });
@@ -102,7 +118,10 @@ async function animateWith(root, animateKey, askFetch, now, req, res) {
     }
   }
   let reason = 'failed-check';
-  const messages = [{ role: 'system', content: ANIMATION_PROMPT }, { role: 'user', content: request }];
+  const system = ANIMATION_PROMPT + (!current ? ''
+    : hintOnly ? `\n\nThe learner is working on a Problem in the Topic "${problemTopic.title}" and has not solved it yet. Animate the Topic's idea on a generic example of your own; never use the Problem's input.`
+      : `\n\nThe learner has solved this Problem, so you may use the Problem's own input.\nProblem: ${current.title}\n${current.statement}`);
+  const messages = [{ role: 'system', content: system }, { role: 'user', content: request }];
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let text;
     try {
@@ -186,28 +205,14 @@ export function createAsk(root, { now, askFetch = fetch }) {
     if (typeof question !== 'string' || !question.trim() || question.length > 8000) {
       throw new LearnerError(400, 'Question must be 1–8000 characters of text');
     }
-    const validId = (id) => typeof id === 'string' && /^[\w-]+$/.test(id);
     if ((problemId !== null && !validId(problemId)) || (attemptId !== null && (!validId(attemptId) || !problemId))) {
       throw new LearnerError(400, 'Use a valid Problem and Attempt id');
     }
-    let problem;
-    let attempts = [];
-    if (problemId !== null) {
-      const { topics, problems } = await loadProgress(root);
-      problem = problems.get(problemId);
-      if (!problem) throw new LearnerError(404, 'No such Problem');
-      assertProblemUnlocked(problem, topics);
-      attempts = await listAttempts(join(root, 'data'), problemId);
-    }
+    const { problem, attempts, openAttempt, hintOnly } = await problemContext(root, problemId);
     if (attemptId !== null && !attempts.some((a) => a.id === attemptId)) {
       throw new LearnerError(404, 'No such Attempt on this Problem');
     }
-    const openAttempt = attempts.find((a) => a.status === 'open');
-    if (openAttempt && !openAttempt.firstIdea?.trim()) {
-      throw new LearnerError(403, 'Write your First Idea first');
-    }
     const attemptOpen = Boolean(openAttempt);
-    const hintOnly = attemptOpen || (problem && solutionMissing(attempts).length > 0);
     const activeId = openAttempt?.id ?? attemptId;
     const system = 'You are a helpful learning tutor.'
       + (hintOnly ? ' Give hints and guiding questions only; never provide solutions or code.' : ' You may give full answers, solutions and code.')
