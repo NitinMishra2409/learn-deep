@@ -5,7 +5,7 @@ export function json(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-export async function readBody(req, { limit = Infinity } = {}) {
+export async function readRaw(req, { limit = Infinity } = {}) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -13,9 +13,14 @@ export async function readBody(req, { limit = Infinity } = {}) {
     if (size > limit) throw new LearnerError(413, 'Request body is too large');
     chunks.push(chunk);
   }
+  return Buffer.concat(chunks);
+}
+
+export async function readBody(req, options) {
+  const raw = await readRaw(req, options);
   let body;
   try {
-    body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    body = JSON.parse(raw.toString('utf8'));
   } catch {
     throw new LearnerError(400, 'Body must be JSON');
   }

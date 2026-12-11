@@ -7,7 +7,7 @@ import { startServer } from './harness.js';
 test('Ask is off without a .env key and the rest of the app works', async (t) => {
   const app = await startServer({ askFetch: () => assert.fail('No provider call without a key') });
   t.after(app.close);
-  assert.deepEqual(await app.getJson('/api/ask'), { enabled: false, exchanges: [] });
+  assert.deepEqual(await app.getJson('/api/ask'), { enabled: false, voice: false, exchanges: [] });
   const res = await app.post('/api/ask', { question: 'What is a loop?' });
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { enabled: false });
@@ -124,6 +124,47 @@ test('NVIDIA uses its OpenAI-compatible endpoint with a Bearer key', async (t) =
   assert.equal(call.headers.Authorization, 'Bearer test-only-nvidia-key');
   assert.equal(call.body.model, 'thinkingmachines/inkling-2-mini');
   assert.equal(call.body.messages[0].role, 'system');
+});
+
+test('voice input sends audio to Deepgram on the server and returns only the transcript', async (t) => {
+  let call;
+  const app = await startServer({
+    ...withKey('SARVAM_API_KEY=test-only-sarvam-key\nDEEPGRAM_API_KEY=test-only-deepgram-key\n'),
+    askFetch: async (url, options) => {
+      call = { url, ...options };
+      return Response.json({ results: { channels: [{ alternatives: [{ transcript: 'What is a loop?' }] }] } });
+    },
+  });
+  t.after(app.close);
+  assert.equal((await app.getJson('/api/ask')).voice, true);
+  const send = (type, body) => fetch(`${app.url}/api/ask/transcribe`, { method: 'POST', headers: { 'Content-Type': type }, body });
+  const res = await send('audio/webm', new Uint8Array([1, 2, 3]));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { enabled: true, transcript: 'What is a loop?' });
+  assert.match(call.url, /^https:\/\/api\.deepgram\.com\/v1\/listen\?/);
+  assert.equal(call.headers.Authorization, 'Token test-only-deepgram-key');
+  assert.equal(call.headers['Content-Type'], 'audio/webm');
+  assert.deepEqual([...call.body], [1, 2, 3]);
+  call = null;
+  assert.equal((await send('application/json', '{}')).status, 400);
+  assert.equal((await send('audio/webm', new Uint8Array())).status, 400);
+  assert.equal(call, null);
+});
+
+test('voice input is off without a Deepgram key and hides Deepgram errors', async (t) => {
+  const off = await startServer({ ...withKey(), askFetch: () => assert.fail('No Deepgram call without a key') });
+  t.after(off.close);
+  assert.equal((await off.getJson('/api/ask')).voice, false);
+  const offRes = await fetch(`${off.url}/api/ask/transcribe`, { method: 'POST', headers: { 'Content-Type': 'audio/webm' }, body: 'x' });
+  assert.deepEqual(await offRes.json(), { enabled: false });
+  const failing = await startServer({
+    ...withKey('SARVAM_API_KEY=test-only-sarvam-key\nDEEPGRAM_API_KEY=test-only-deepgram-key\n'),
+    askFetch: async () => new Response('test-only-deepgram-key rejected', { status: 401 }),
+  });
+  t.after(failing.close);
+  const res = await fetch(`${failing.url}/api/ask/transcribe`, { method: 'POST', headers: { 'Content-Type': 'audio/webm' }, body: 'x' });
+  assert.equal(res.status, 502);
+  assert.doesNotMatch(await res.text(), /test-only-deepgram-key/);
 });
 
 test('invalid Ask input and unknown Attempts are rejected before any provider call', async (t) => {

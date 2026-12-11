@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef } from 'react';
-import { Link2, Send, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Link2, Mic, Send, Square, X } from 'lucide-react';
 import { Badge, Button, Kbd } from '../../ui/index.jsx';
 import { useStore } from '../../lib/store.js';
 import { requestFirstIdeaFocus, useProblemContext } from '../../state/problemStore.js';
-import { askStore, GENERAL, loadAsk, sendAsk, setAskDraft, setAskOpen, setAskTab, toggleAsk } from '../../state/askStore.js';
+import { askStore, GENERAL, loadAsk, sendAsk, setAskDraft, setAskOpen, setAskTab, toggleAsk, transcribeAsk } from '../../state/askStore.js';
 
 // The global slide-over Ask Drawer. Mounted once in Shell (outside <Routes>), so opening or
 // closing it never unmounts a page: scroll position and unsaved Attempt text are untouched.
@@ -164,11 +164,68 @@ function DrawerBody() {
           />
           <div className="mt-2 flex items-center gap-2">
             <span className="text-xs text-fg-subtle"><Kbd>⌘/Ctrl</Kbd> <Kbd>Enter</Kbd> to send</span>
-            <Button type="submit" variant="primary" size="sm" className="ml-auto" disabled={!canSend}><Send aria-hidden size={13} /> Send question</Button>
+            {state.voice && <VoiceButton askKey={key} disabled={blocked || busy} />}
+            <Button type="submit" variant="primary" size="sm" className={state.voice ? undefined : 'ml-auto'} disabled={!canSend}><Send aria-hidden size={13} /> Send question</Button>
           </div>
         </form>
       </div>
     </div>
+  );
+}
+
+// Records from the microphone until pressed again, then puts the transcript into the question box.
+function VoiceButton({ askKey, disabled }) {
+  const [phase, setPhase] = useState('idle'); // 'idle' | 'recording' | 'transcribing'
+  const [error, setError] = useState(null);
+  const recorder = useRef(null);
+
+  // Closing the drawer mid-recording must release the microphone.
+  useEffect(() => () => recorder.current?.state === 'recording' && recorder.current.stop(), []);
+
+  const start = async () => {
+    setError(null);
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      setError('Microphone access was blocked.');
+      return;
+    }
+    const chunks = [];
+    const rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach((track) => track.stop());
+      setPhase('transcribing');
+      try {
+        await transcribeAsk(askKey, new Blob(chunks, { type: rec.mimeType.split(';')[0] }));
+      } catch (err) {
+        setError(err.message);
+      }
+      setPhase('idle');
+    };
+    recorder.current = rec;
+    rec.start();
+    setPhase('recording');
+  };
+
+  const recording = phase === 'recording';
+  return (
+    <>
+      {error && <span role="alert" className="text-xs text-fail">{error}</span>}
+      <Button
+        type="button"
+        size="sm"
+        variant={recording ? 'primary' : 'outline'}
+        className="ml-auto"
+        disabled={disabled || phase === 'transcribing'}
+        aria-pressed={recording}
+        onClick={() => (recording ? recorder.current.stop() : start())}
+      >
+        {recording ? <Square aria-hidden size={13} /> : <Mic aria-hidden size={13} />}
+        {recording ? 'Stop' : phase === 'transcribing' ? 'Transcribing…' : 'Speak'}
+      </Button>
+    </>
   );
 }
 
@@ -196,6 +253,8 @@ function SetupCard() {
       <pre className="my-2 overflow-x-auto rounded-md bg-raised p-2 font-mono text-xs">{'ASK_PROVIDER=claude\nANTHROPIC_API_KEY=your-key-here'}</pre>
       <p className="text-fg-muted">Or NVIDIA, with a key from build.nvidia.com:</p>
       <pre className="my-2 overflow-x-auto rounded-md bg-raised p-2 font-mono text-xs">{'ASK_PROVIDER=nvidia\nNVIDIA_API_KEY=nvapi-your-key-here'}</pre>
+      <p className="text-fg-muted">For voice input, also add a Deepgram key:</p>
+      <pre className="my-2 overflow-x-auto rounded-md bg-raised p-2 font-mono text-xs">{'DEEPGRAM_API_KEY=your-key-here'}</pre>
       <p className="text-xs text-fg-subtle">Keys stay on the server and are never sent to the browser. The rest of Learn Deep works without Ask.</p>
     </section>
   );
