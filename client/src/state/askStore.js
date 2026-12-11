@@ -35,8 +35,8 @@ export async function loadAsk(key) {
   const had = askStore.getState().contexts[key]?.status === 'ready';
   if (!had) patchContext(key, { status: 'loading', error: null });
   try {
-    const { enabled, exchanges } = await api.get(`/api/ask${queryFor(key)}`);
-    patchContext(key, { status: 'ready', enabled, exchanges, error: null });
+    const { enabled, voice, exchanges } = await api.get(`/api/ask${queryFor(key)}`);
+    patchContext(key, { status: 'ready', enabled, voice, exchanges, error: null });
   } catch (err) {
     patchContext(key, { status: had ? 'ready' : 'error', error: err.message });
   }
@@ -59,4 +59,21 @@ export async function sendAsk(key, question) {
     patchContext(key, { pending: null, error: err instanceof ApiError ? err.message : 'Ask failed. Please try again.' });
     return false;
   }
+}
+
+// Voice input: send a recording to the server (which calls Deepgram) and append the text to the draft,
+// so the learner can check and edit it before sending.
+export async function transcribeAsk(key, audio) {
+  let res;
+  try {
+    res = await fetch('/api/ask/transcribe', { method: 'POST', headers: { 'Content-Type': audio.type }, body: audio });
+  } catch {
+    throw new ApiError(0, { error: 'Could not reach the server. Is it running?' });
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data);
+  const text = data?.transcript?.trim();
+  if (!text) return;
+  const draft = askStore.getState().drafts[key] ?? '';
+  setAskDraft(key, draft ? `${draft.trimEnd()} ${text}` : text);
 }

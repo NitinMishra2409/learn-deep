@@ -4,12 +4,12 @@ import { join } from 'node:path';
 import { LearnerError, listAttempts, writeJsonAtomic } from './learner.js';
 import { assertProblemUnlocked, loadProgress } from './progress.js';
 import { solutionMissing } from './solution.js';
-import { json, readBody } from './http.js';
+import { json, readBody, readRaw } from './http.js';
 
 // Ignore inherited keys: Ask credentials come only from this root's .env.
 function configuration(root) {
   const keyNames = { sarvam: 'SARVAM_API_KEY', claude: 'ANTHROPIC_API_KEY', nvidia: 'NVIDIA_API_KEY' };
-  const names = ['ASK_PROVIDER', ...Object.values(keyNames)];
+  const names = ['ASK_PROVIDER', 'DEEPGRAM_API_KEY', ...Object.values(keyNames)];
   const previous = names.map((name) => process.env[name]);
   try {
     for (const name of names) delete process.env[name];
@@ -19,7 +19,7 @@ function configuration(root) {
       if (err.code !== 'ENOENT') throw err;
     }
     const provider = process.env.ASK_PROVIDER || 'sarvam';
-    return { provider, key: keyNames[provider] && process.env[keyNames[provider]] };
+    return { provider, key: keyNames[provider] && process.env[keyNames[provider]], voiceKey: process.env.DEEPGRAM_API_KEY };
   } finally {
     names.forEach((name, i) => {
       if (previous[i] === undefined) delete process.env[name];
@@ -28,10 +28,37 @@ function configuration(root) {
   }
 }
 
+// Voice input: the browser's recording goes through the server so the Deepgram key never reaches it.
+async function transcribeWith(voiceKey, askFetch, req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to transcribe' });
+  if (!voiceKey) return json(res, 200, { enabled: false });
+  const type = req.headers['content-type'] ?? '';
+  if (!/^audio\/[\w.+-]+/.test(type)) throw new LearnerError(400, 'Send audio to transcribe');
+  const audio = await readRaw(req, { limit: 10 * 1024 * 1024 });
+  if (audio.length === 0) throw new LearnerError(400, 'The recording is empty');
+  let transcript;
+  try {
+    const response = await askFetch('https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true', {
+      method: 'POST',
+      headers: { Authorization: `Token ${voiceKey}`, 'Content-Type': type },
+      body: audio,
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) throw new Error('Provider rejected request');
+    transcript = (await response.json()).results.channels[0].alternatives[0].transcript;
+    if (typeof transcript !== 'string') throw new Error('No transcript');
+  } catch {
+    // Provider errors may contain credentials; never forward or log them.
+    throw new LearnerError(502, 'Voice input is unavailable. Please try again.');
+  }
+  return json(res, 200, { enabled: true, transcript });
+}
+
 // One atomic file per exchange avoids a shared log read-modify-write race.
 export function createAsk(root, { now, askFetch = fetch }) {
-  const { provider, key } = configuration(root);
+  const { provider, key, voiceKey } = configuration(root);
   const enabled = Boolean(key);
+  const voice = Boolean(enabled && voiceKey);
   const logDir = join(root, 'data', 'ask');
   async function history(problemId) {
     let files;
@@ -47,9 +74,10 @@ export function createAsk(root, { now, askFetch = fetch }) {
   }
   return async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/api/ask/transcribe') return transcribeWith(voice && voiceKey, askFetch, req, res);
     if (url.pathname !== '/api/ask') return false;
     if (req.method === 'GET') {
-      return json(res, 200, { enabled, exchanges: await history(url.searchParams.get('problemId')) });
+      return json(res, 200, { enabled, voice, exchanges: await history(url.searchParams.get('problemId')) });
     }
     if (req.method !== 'POST') return json(res, 405, { error: 'Use GET or POST for Ask' });
     if (!enabled) return json(res, 200, { enabled: false });
