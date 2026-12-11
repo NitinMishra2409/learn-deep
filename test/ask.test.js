@@ -333,7 +333,10 @@ test('a broken step script is retried once, then the answer is "can\'t animate t
   outOfRange.steps[1].highlight = [5];
   const changedArray = structuredClone(binarySearch);
   changedArray.steps[1].array = [1, 3, 5, 7, 8];
-  for (const broken of ['not json at all', { ...binarySearch, block: [1, 3, 5] }, wrongMid, outOfRange, changedArray, { ...binarySearch, steps: [] }]) {
+  // The prompt asks for 3 to 12 numbers; the check holds the model to it.
+  const sized = (array) => ({ ...binarySearch, steps: [{ array, pointers: {}, highlight: [], caption: 'x' }] });
+  for (const broken of ['not json at all', { ...binarySearch, block: [1, 3, 5] }, wrongMid, outOfRange, changedArray, { ...binarySearch, steps: [] },
+    sized([1, 2]), sized(Array.from({ length: 13 }, (_, i) => i))]) {
     const { calls, options } = animateWith([broken]);
     const app = await startServer(options);
     t.after(app.close);

@@ -50,6 +50,15 @@ test('a valid graph step script is returned, and the prompt teaches the graph bl
   }
 });
 
+test('a graph may start from one node, as the prompt says', async (t) => {
+  const first = { title: 'First commit', block: 'graph', steps: [{ directed: true, nodes: ['c1'], edges: [], pointers: { main: 'c1' }, highlight: [], caption: 'One commit.' }] };
+  const { calls, options } = animateWith([first]);
+  const app = await startServer(options);
+  t.after(app.close);
+  assert.deepEqual((await (await app.post('/api/ask/animate', { request: 'animate a first commit' })).json()).animation, first);
+  assert.match(calls[0].body.messages[0].content, /"nodes" lists 1 to 12/);
+});
+
 test('only the fields the player draws reach the client', async (t) => {
   const extra = structuredClone(bfs);
   extra.steps[0].secret = 'the answer';
@@ -72,6 +81,7 @@ test('a broken graph step script is retried once, then the answer is "can\'t ani
   edit((s) => { s[0].nodes = []; }); // no nodes
   edit((s) => { s[0].edges = [['A']]; }); // malformed edge
   edit((s) => { delete s[0].directed; }); // missing directed
+  edit((s) => { s[1].nodes.push(...'EFGHIJKLM'); }); // 13 nodes: the prompt allows 1 to 12
   for (const script of broken) {
     const { calls, options } = animateWith([script]);
     const app = await startServer(options);

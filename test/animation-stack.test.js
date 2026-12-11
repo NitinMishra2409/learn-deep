@@ -59,6 +59,7 @@ test('a valid stack/scope script is returned checked, and the prompt tells the m
   assert.deepEqual(await res.json(), { enabled: true, animation: closure });
   assert.equal(calls.length, 1);
   assert.match(calls[0].body.messages[0].content, /"block": "stack"/);
+  assert.match(calls[0].body.messages[0].content, /at most 12 boxes/);
 });
 
 test('only drawn fields reach the client', async (t) => {
@@ -82,6 +83,8 @@ test('malformed stack scripts are retried once, then refused', async (t) => {
     'unknown box in a lane': broken((s) => { s[0].lanes[0].items.push('ghost'); }),
     'unknown highlight': broken((s) => { s[1].highlight = ['ghost']; }),
     'unknown parent': broken((s) => { s[0].boxes.makeCounter.parent = 'ghost'; }),
+    'own parent': broken((s) => { s[0].boxes.global.parent = 'global'; }),
+    'parent cycle': broken((s) => { s[0].boxes.global.parent = 'makeCounter'; }),
     'box in a lane twice': broken((s) => { s[0].lanes[0].items = ['global', 'global']; }),
     'lane renamed between steps': broken((s) => { s[1].lanes[0].name = 'Stack'; }),
     'lane kind changed': broken((s) => { s[1].lanes[0].kind = 'queue'; }),

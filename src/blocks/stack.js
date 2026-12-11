@@ -14,7 +14,7 @@ export const prompt = `Block "stack": lanes (call stacks and queues) holding sco
   {"lanes": [{"name": "Call stack", "kind": "stack", "items": ["global"]}], "boxes": {"global": {"label": "Global", "vars": {"counter": "fn"}}, "make": {"label": "makeCounter()", "vars": {"count": 0}, "parent": "global"}}, "highlight": ["make"], "caption": "makeCounter returns, but counter still needs its scope, so it stays alive."}
 ]}
 - "lanes" lists 1 to 3 lanes; each has a "name", a "kind" ("stack" or "queue") and "items": box ids, bottom or front first. Lane names and kinds are the same in every step.
-- "boxes" maps short ids to {"label", "vars": {name: value}, "parent": id of the enclosing scope (optional)}. A box in no lane is a scope kept alive by a closure.
+- "boxes" maps short ids (at most 12 boxes) to {"label", "vars": {name: value}, "parent": id of the enclosing scope (optional)}. A box in no lane is a scope kept alive by a closure.
 - Every id in "items", "parent" and "highlight" must be a key of "boxes"; a box sits in at most one lane once.
 - From one step to the next, a stack pushes or pops at most one box at the top; a queue adds at most one box at the back or takes one from the front.`;
 
@@ -42,7 +42,14 @@ export function check(steps) {
       if (!isObject(box.vars) || !Object.values(box.vars).every((v) => typeof v === 'string' || Number.isFinite(v))) {
         return `${at}: box "${id}" needs "vars" mapping names to strings or numbers.`;
       }
-      if (box.parent !== undefined && (box.parent === id || !known(box.parent))) return `${at}: box "${id}" has a "parent" that is not another box.`;
+      if (box.parent !== undefined && !known(box.parent)) return `${at}: box "${id}" has a "parent" that is not another box.`;
+    }
+    for (const id of Object.keys(step.boxes)) {
+      const chain = new Set();
+      for (let box = id; box !== undefined; box = step.boxes[box].parent) {
+        if (chain.has(box)) return `${at}: box "${id}" has a "parent" chain that loops back on itself.`;
+        chain.add(box);
+      }
     }
     if (!Array.isArray(step.lanes) || step.lanes.length < 1 || step.lanes.length > 3) return `${at}: give 1 to 3 "lanes".`;
     const placed = new Set();

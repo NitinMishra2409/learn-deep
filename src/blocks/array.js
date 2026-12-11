@@ -18,8 +18,8 @@ const isIndex = (value, length) => Number.isInteger(value) && value >= 0 && valu
 // Returns what is wrong, for the model to fix, or null.
 export function check(steps) {
   const first = steps[0].array;
-  if (!Array.isArray(first) || first.length < 1 || first.length > 20 || !first.every((n) => typeof n === 'number' && Number.isFinite(n))) {
-    return 'Each step needs an "array" of 1 to 20 numbers.';
+  if (!Array.isArray(first) || first.length < 3 || first.length > 12 || !first.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+    return 'Each step needs an "array" of 3 to 12 numbers.';
   }
   for (const [i, step] of steps.entries()) {
     const at = `Step ${i + 1}`;

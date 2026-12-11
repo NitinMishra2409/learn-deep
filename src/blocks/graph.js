@@ -10,7 +10,7 @@ export const prompt = `Block "graph": named nodes joined by edges, for BFS, DFS 
   {"directed": false, "nodes": ["A", "B", "C", "D"], "edges": [["A", "B"], ["A", "C"], ["B", "D"]], "pointers": {"current": "A"}, "highlight": ["A"], "caption": "Start at A and mark it visited."},
   {"directed": false, "nodes": ["A", "B", "C", "D"], "edges": [["A", "B"], ["A", "C"], ["B", "D"]], "pointers": {"current": "B"}, "highlight": ["A", "B", "C"], "caption": "A's neighbours B and C join the queue; B is next."}
 ]}
-- "nodes" lists 2 to 12 short unique names. A step keeps every node of the step before and may add new ones (like a new commit).
+- "nodes" lists 1 to 12 short unique names. A step keeps every node of the step before and may add new ones (like a new commit).
 - "edges" lists [from, to] pairs of node names. For git, "directed" is true and each commit points to its parent.
 - "directed" is the same in every step.
 - "pointers" maps short names (like "current", "HEAD", "main") to node names.
@@ -26,8 +26,8 @@ export function check(steps) {
     const at = `Step ${i + 1}`;
     if (step.directed !== steps[0].directed) return `${at}: "directed" must be the same in every step.`;
     const { nodes } = step;
-    if (!Array.isArray(nodes) || nodes.length < 1 || nodes.length > 20 || !nodes.every(isName)) {
-      return `${at}: "nodes" must list 1 to 20 names.`;
+    if (!Array.isArray(nodes) || nodes.length < 1 || nodes.length > 12 || !nodes.every(isName)) {
+      return `${at}: "nodes" must list 1 to 12 names.`;
     }
     const known = new Set(nodes);
     if (known.size !== nodes.length) return `${at}: node names must be unique.`;
