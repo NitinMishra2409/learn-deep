@@ -17,12 +17,13 @@ export class ApiError extends Error {
   }
 }
 
-async function request(method, path, body, { signal } = {}) {
+async function request(method, path, body, { signal, keepalive } = {}) {
   let res;
   try {
     res = await fetch(path, {
       method,
       signal,
+      keepalive,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
