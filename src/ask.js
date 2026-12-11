@@ -5,7 +5,7 @@ import { LearnerError, listAttempts, writeJsonAtomic } from './learner.js';
 import { assertProblemUnlocked, loadProgress } from './progress.js';
 import { solutionMissing } from './solution.js';
 import { json, readBody, readRaw } from './http.js';
-import { ANIMATION_MODEL, ANIMATION_PROMPT, BLOCKS, checkStepScript, parseStepScript } from './animation.js';
+import { ANIMATION_MODEL, ANIMATION_PROMPT, checkStepScript, cleanStepScript, knownBlock, parseStepScript } from './animation.js';
 
 // Ignore inherited keys: Ask credentials come only from this root's .env.
 function configuration(root) {
@@ -78,12 +78,9 @@ async function animateWith(animateKey, askFetch, req, res) {
       throw new LearnerError(502, 'Animations are unavailable. Please try again.');
     }
     const script = parseStepScript(text);
-    if (typeof script?.block === 'string' && !BLOCKS.has(script.block)) break;
+    if (typeof script?.block === 'string' && !knownBlock(script.block)) break;
     const problem = checkStepScript(script);
-    if (!problem) {
-      const steps = script.steps.map(({ array, pointers, highlight, caption }) => ({ array, pointers, highlight, caption }));
-      return json(res, 200, { enabled: true, animation: { title: script.title, block: script.block, steps } });
-    }
+    if (!problem) return json(res, 200, { enabled: true, animation: cleanStepScript(script) });
     messages.push({ role: 'assistant', content: text }, { role: 'user', content: `That step script is broken: ${problem} Reply with the corrected JSON only.` });
   }
   return json(res, 200, { enabled: true, animation: null, message: CANT_ANIMATE });
