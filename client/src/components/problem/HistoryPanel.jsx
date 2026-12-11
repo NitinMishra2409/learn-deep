@@ -25,11 +25,13 @@ export function TutorNotes({ attempt }) {
 // start open. Closed non-Fresh Attempts accept follow-ups only: a fuller "why it fails" on an
 // existing Wrong Path, or appended Wrong Paths. Closed Fresh Attempts are read-only.
 export function HistoryPanel() {
-  const { pastAttempts, fresh, kind, lightAttemptId } = useProblemContext();
+  const { pastAttempts, fresh, kind, lightAttemptId, attempt } = useProblemContext();
+  const sealed = fresh && Boolean(attempt);
   return (
     <section aria-labelledby="history-heading" className="min-w-0">
       <SectionHeading id="history-heading">Past Attempts</SectionHeading>
-      {pastAttempts.length === 0 && <p className="text-sm text-fg-muted">None yet.</p>}
+      {sealed && <p className="text-sm text-fg-muted">History for this Topic is sealed until the Fresh Attempt closes.</p>}
+      {!sealed && pastAttempts.length === 0 && <p className="text-sm text-fg-muted">None yet.</p>}
       <div className="space-y-2">
         {pastAttempts.map((a) => <PastAttempt key={a.id} attempt={a} kind={kind} fresh={fresh} light={Boolean(lightAttemptId)} />)}
       </div>
