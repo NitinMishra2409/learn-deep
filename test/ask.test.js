@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { cp, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startServer } from './harness.js';
 
@@ -266,4 +266,76 @@ test('concurrent Ask exchanges are all saved and history stays with its Problem'
   assert.ok(responses.every((res) => res.status === 200));
   assert.deepEqual((await app.getJson('/api/ask')).exchanges.map((e) => e.question).sort(), ['One', 'Three', 'Two']);
   assert.deepEqual((await app.getJson('/api/ask?problemId=right-triangle')).exchanges, []);
+});
+
+test('saving Ask settings turns Ask and voice on without a restart and keeps other .env lines', async (t) => {
+  const calls = [];
+  const app = await startServer({
+    ...withKey('# my notes\nPORT=4000\n\nASK_PROVIDER=sarvam\n'),
+    askFetch: async (url, options) => {
+      calls.push({ url, headers: options.headers });
+      return url.includes('deepgram')
+        ? Response.json({ results: { channels: [{ alternatives: [{ transcript: 'Hi' }] }] } })
+        : Response.json({ content: [{ type: 'text', text: 'A loop repeats.' }] });
+    },
+  });
+  t.after(app.close);
+  assert.deepEqual(await app.getJson('/api/ask/settings'), { provider: 'sarvam', hasKey: false, hasVoiceKey: false, skipped: false });
+  const res = await app.request('POST', '/api/ask/settings',
+    { provider: 'claude', key: ' test-only-claude-key ', deepgramKey: 'test-only-deepgram-key' });
+  assert.equal(res.status, 200);
+  const settings = { provider: 'claude', hasKey: true, hasVoiceKey: true, skipped: false };
+  assert.deepEqual(await res.json(), settings);
+  assert.deepEqual(await app.getJson('/api/ask/settings'), settings);
+  const env = await readFile(join(app.root, '.env'), 'utf8');
+  assert.match(env, /^# my notes\nPORT=4000\n\n/);
+  assert.match(env, /^ASK_PROVIDER=claude$/m);
+  assert.doesNotMatch(env, /ASK_PROVIDER=sarvam/);
+  assert.match(env, /^ANTHROPIC_API_KEY=test-only-claude-key$/m);
+  assert.equal((await stat(join(app.root, '.env'))).mode & 0o777, 0o600);
+
+  const { enabled, voice } = await app.getJson('/api/ask');
+  assert.deepEqual({ enabled, voice }, { enabled: true, voice: true });
+  assert.equal((await app.post('/api/ask', { question: 'What is a loop?' })).status, 200);
+  assert.equal(calls[0].headers['x-api-key'], 'test-only-claude-key');
+  const heard = await fetch(`${app.url}/api/ask/transcribe`, { method: 'POST', headers: { 'Content-Type': 'audio/webm' }, body: 'x' });
+  assert.deepEqual(await heard.json(), { enabled: true, transcript: 'Hi' });
+  assert.equal(calls[1].headers.Authorization, 'Token test-only-deepgram-key');
+});
+
+test('invalid Ask settings and non-JSON requests are rejected without touching .env', async (t) => {
+  const app = await startServer(withKey('PORT=4000\n'));
+  t.after(app.close);
+  for (const body of [{}, { provider: 'openai', key: 'k' }, { provider: 'sarvam' }, { provider: 'sarvam', key: '  ' },
+    { provider: 'sarvam', key: 'a\nb' }, { provider: 'sarvam', key: 7 }, { provider: 'sarvam', key: 'k', deepgramKey: 'a\rb' },
+    { provider: 'sarvam', key: 'k', deepgramKey: '' }, { skip: 'yes' }]) {
+    const res = await app.request('POST', '/api/ask/settings', body);
+    assert.equal(res.status, 400, JSON.stringify(body));
+    assert.ok((await res.json()).error);
+  }
+  for (const type of [undefined, 'text/plain', 'application/x-www-form-urlencoded']) {
+    const res = await fetch(`${app.url}/api/ask/settings`, {
+      method: 'POST', headers: type ? { 'Content-Type': type } : {}, body: JSON.stringify({ provider: 'sarvam', key: 'test-only-key' }),
+    });
+    assert.equal(res.status, 415, String(type));
+  }
+  assert.equal(await readFile(join(app.root, '.env'), 'utf8'), 'PORT=4000\n');
+  assert.equal((await app.getJson('/api/ask')).enabled, false);
+  assert.equal((await app.request('DELETE', '/api/ask/settings')).status, 405);
+});
+
+test('skipping Ask setup is remembered in data/, and an existing .env key needs no setup', async (t) => {
+  const app = await startServer({ askFetch: () => assert.fail('Ask must stay off') });
+  t.after(app.close);
+  const res = await app.request('POST', '/api/ask/settings', { skip: true });
+  assert.deepEqual(await res.json(), { provider: 'sarvam', hasKey: false, hasVoiceKey: false, skipped: true });
+  await assert.rejects(readFile(join(app.root, '.env')), { code: 'ENOENT' });
+  const restarted = await startServer({ setup: (root) => cp(join(app.root, 'data'), join(root, 'data'), { recursive: true }) });
+  t.after(restarted.close);
+  assert.equal((await restarted.getJson('/api/ask/settings')).skipped, true);
+  assert.equal((await restarted.getJson('/api/ask')).enabled, false);
+
+  const configured = await startServer(withKey());
+  t.after(configured.close);
+  assert.deepEqual(await configured.getJson('/api/ask/settings'), { provider: 'sarvam', hasKey: true, hasVoiceKey: false, skipped: false });
 });

@@ -18,6 +18,7 @@ export const askStore = createStore({
   tab: 'problem', // 'problem' | 'general'; the drawer falls back to General Ask outside a Problem
   contexts: {},
   drafts: {},
+  setupOpen: false, // the Ask setup dialog (provider + keys)
 });
 
 const patchContext = (key, patch) => askStore.setState((s) => ({
@@ -77,3 +78,21 @@ export async function transcribeAsk(key, audio) {
   const draft = askStore.getState().drafts[key] ?? '';
   setAskDraft(key, draft ? `${draft.trimEnd()} ${text}` : text);
 }
+
+// Ask setup: the server keeps keys in .env and only reports whether they are set.
+export const openAskSetup = () => askStore.setState({ setupOpen: true });
+
+export async function loadAskSetup() {
+  const { hasKey, skipped } = await api.get('/api/ask/settings');
+  if (!hasKey && !skipped) openAskSetup();
+}
+
+// `settings` is { provider, key, deepgramKey? } or { skip: true }. Throws ApiError for bad keys.
+export async function saveAskSetup(settings) {
+  await api.post('/api/ask/settings', settings);
+  askStore.setState({ setupOpen: false });
+  Object.keys(askStore.getState().contexts).forEach(loadAsk);
+}
+
+// Skipping never blocks the learner: if the server can't remember it, the dialog just returns next launch.
+export const skipAskSetup = () => saveAskSetup({ skip: true }).catch(() => askStore.setState({ setupOpen: false }));

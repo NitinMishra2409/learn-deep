@@ -8,11 +8,15 @@ import { validWrongPath } from './wrong-paths.js';
 
 // Writes to a temp file next to `file`, then renames over it, so a crash
 // mid-write never leaves a half-written file. Use for every learner data write.
-export async function writeJsonAtomic(file, data) {
+export function writeJsonAtomic(file, data) {
+  return writeFileAtomic(file, JSON.stringify(data, null, 2) + '\n');
+}
+
+export async function writeFileAtomic(file, text, options) {
   await mkdir(dirname(file), { recursive: true });
   const temp = `${file}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temp, JSON.stringify(data, null, 2) + '\n');
+    await writeFile(temp, text, options);
     await rename(temp, file);
   } catch (err) {
     await rm(temp, { force: true });

@@ -2,10 +2,12 @@ import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { TopBar } from './TopBar.jsx';
 import { AskDrawer } from './ask/AskDrawer.jsx';
+import { AskSetup } from './ask/AskSetup.jsx';
 import { CommandPalette } from './palette/CommandPalette.jsx';
 import { CrumbsProvider } from './crumbs.jsx';
 import { refreshCatalog, refreshReviewCount } from '../state/catalogStore.js';
 import { refreshSession } from '../state/sessionStore.js';
+import { loadAskSetup } from '../state/askStore.js';
 
 // The app frame: Top Bar above whatever route is active. Routes render in <Outlet/>.
 export function Shell() {
@@ -15,6 +17,7 @@ export function Shell() {
   useEffect(() => {
     refreshSession();
     refreshCatalog();
+    loadAskSetup().catch(() => {}); // Ask stays off; the drawer still offers Add keys.
   }, []);
 
   // ...keep the Review badge fresh as the learner moves around...
@@ -43,6 +46,7 @@ export function Shell() {
       <TopBar />
       <Outlet />
       <AskDrawer />
+      <AskSetup />
       <CommandPalette />
     </CrumbsProvider>
   );
