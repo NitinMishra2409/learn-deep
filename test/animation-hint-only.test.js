@@ -26,7 +26,7 @@ async function animateApp(t) {
   return { app, calls };
 }
 
-const animate = (app, problemId) => app.post('/api/ask/animate', { request: 'animate nested loops', problemId });
+const animate = (app, problemId) => app.post('/api/ask/animate', { request: 'animate nested loops', problemId, regenerate: true });
 
 test('while the Solution is missing an Animation gets the Topic, not the Problem', async (t) => {
   const { app, calls } = await animateApp(t);
@@ -59,6 +59,13 @@ test('once the Solution unlocks an Animation may use the Problem and its input',
   assert.match(system, /may use the Problem's own input/i);
   assert.doesNotMatch(system, /never use the Problem's input/i);
   assert.doesNotMatch(system, /Two nested loops/);
+  // A new open Attempt is hint-only again: the solved Animation is not replayed from the Topic's file.
+  const next = await (await app.post('/api/problems/right-triangle/attempts')).json();
+  await app.request('PATCH', `/api/problems/right-triangle/attempts/${next.id}`, { firstIdea: 'Loop rows.' });
+  const res = await app.post('/api/ask/animate', { request: 'animate nested loops', problemId: 'right-triangle' });
+  assert.deepEqual((await res.json()).animation, script);
+  assert.equal(calls.length, 2);
+  assert.doesNotMatch(JSON.stringify(calls.at(-1).messages), /right triangle of n rows/);
 });
 
 test('Animations without a Problem get no Problem rule', async (t) => {

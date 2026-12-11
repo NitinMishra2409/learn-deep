@@ -9,6 +9,7 @@ import { flushSaves } from './problemStore.js';
 //   contexts[key] = { status 'idle'|'loading'|'ready'|'error', enabled, exchanges, pending, error }
 //   drafts[key]   = unsent question text
 //   contexts[key].animation = the latest Animation result: { title, block, steps } or { message }
+//   contexts[key].animationRequest = the request behind it, resent by Regenerate
 //
 // The server owns the rules (First Idea gate, hint-only vs full, history); this store only
 // calls GET/POST /api/ask. The Mode Pill is derived in AskDrawer from useProblemContext().
@@ -64,17 +65,17 @@ export async function sendAsk(key, question) {
   }
 }
 
-// Animation mode: nothing is saved yet, so only the latest Animation is kept per context.
-export async function sendAnimate(key, request) {
+// Animation mode: the server saves each Animation and replays it; regenerate asks the model for a new one.
+export async function sendAnimate(key, request, { regenerate = false } = {}) {
   patchContext(key, { pending: request, error: null });
   try {
-    const res = await api.post('/api/ask/animate', { request, problemId: key === GENERAL ? null : key });
+    const res = await api.post('/api/ask/animate', { request, problemId: key === GENERAL ? null : key, regenerate });
     if (res.enabled === false) {
       patchContext(key, { pending: null, animate: false });
       return;
     }
     askStore.setState((s) => ({ drafts: { ...s.drafts, [key]: '' } }));
-    patchContext(key, { pending: null, animation: res.animation ?? { message: res.message } });
+    patchContext(key, { pending: null, animation: res.animation ?? { message: res.message }, animationRequest: request });
   } catch (err) {
     patchContext(key, { pending: null, error: err instanceof ApiError ? err.message : 'Animation failed. Please try again.' });
   }
