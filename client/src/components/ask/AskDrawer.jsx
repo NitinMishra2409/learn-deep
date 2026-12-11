@@ -194,6 +194,8 @@ function SetupCard() {
       <pre className="my-2 overflow-x-auto rounded-md bg-raised p-2 font-mono text-xs">{'ASK_PROVIDER=sarvam\nSARVAM_API_KEY=your-key-here'}</pre>
       <p className="text-fg-muted">Or use Claude instead:</p>
       <pre className="my-2 overflow-x-auto rounded-md bg-raised p-2 font-mono text-xs">{'ASK_PROVIDER=claude\nANTHROPIC_API_KEY=your-key-here'}</pre>
+      <p className="text-fg-muted">Or NVIDIA, with a key from build.nvidia.com:</p>
+      <pre className="my-2 overflow-x-auto rounded-md bg-raised p-2 font-mono text-xs">{'ASK_PROVIDER=nvidia\nNVIDIA_API_KEY=nvapi-your-key-here'}</pre>
       <p className="text-xs text-fg-subtle">Keys stay on the server and are never sent to the browser. The rest of Learn Deep works without Ask.</p>
     </section>
   );

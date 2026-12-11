@@ -107,6 +107,25 @@ test('Claude uses the Messages API and combines text blocks', async (t) => {
   assert.deepEqual(call.body.messages, [{ role: 'user', content: 'What is a loop?' }]);
 });
 
+test('NVIDIA uses its OpenAI-compatible endpoint with a Bearer key', async (t) => {
+  let call;
+  const app = await startServer({
+    ...withKey('ASK_PROVIDER=nvidia\nNVIDIA_API_KEY=test-only-nvidia-key\n'),
+    askFetch: async (url, options) => {
+      call = { url, ...options, body: JSON.parse(options.body) };
+      return Response.json({ choices: [{ message: { content: 'A loop repeats.' } }] });
+    },
+  });
+  t.after(app.close);
+  const res = await app.post('/api/ask', { question: 'What is a loop?' });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).exchange.answer, 'A loop repeats.');
+  assert.equal(call.url, 'https://integrate.api.nvidia.com/v1/chat/completions');
+  assert.equal(call.headers.Authorization, 'Bearer test-only-nvidia-key');
+  assert.equal(call.body.model, 'thinkingmachines/inkling-2-mini');
+  assert.equal(call.body.messages[0].role, 'system');
+});
+
 test('invalid Ask input and unknown Attempts are rejected before any provider call', async (t) => {
   const app = await startServer({ ...withKey(), askFetch: () => assert.fail('Invalid input reached provider') });
   t.after(app.close);
@@ -176,7 +195,7 @@ test('Ask follows the conversation within an Attempt without reusing earlier ful
 });
 
 test('Ask credentials must belong to the selected provider in the root .env', async (t) => {
-  const names = ['SARVAM_API_KEY', 'ANTHROPIC_API_KEY', 'ASK_PROVIDER'];
+  const names = ['SARVAM_API_KEY', 'ANTHROPIC_API_KEY', 'NVIDIA_API_KEY', 'ASK_PROVIDER'];
   const previous = names.map((name) => process.env[name]);
   t.after(() => names.forEach((name, i) => {
     if (previous[i] === undefined) delete process.env[name];
@@ -184,9 +203,10 @@ test('Ask credentials must belong to the selected provider in the root .env', as
   }));
   process.env.SARVAM_API_KEY = 'inherited-test-key';
   process.env.ANTHROPIC_API_KEY = 'inherited-test-key';
+  process.env.NVIDIA_API_KEY = 'inherited-test-key';
   process.env.ASK_PROVIDER = 'claude';
   for (const env of [null, '', 'ASK_PROVIDER=claude\nSARVAM_API_KEY=test-only-key\n',
-    'ASK_PROVIDER=sarvam\nANTHROPIC_API_KEY=test-only-key\n', 'ASK_PROVIDER=unknown\nSARVAM_API_KEY=test-only-key\n']) {
+    'ASK_PROVIDER=sarvam\nANTHROPIC_API_KEY=test-only-key\n', 'ASK_PROVIDER=nvidia\nSARVAM_API_KEY=test-only-key\n', 'ASK_PROVIDER=unknown\nSARVAM_API_KEY=test-only-key\n']) {
     const app = await startServer({ ...(env === null ? {} : withKey(env)), askFetch: () => assert.fail('Ask must stay off') });
     t.after(app.close);
     assert.equal((await app.getJson('/api/ask')).enabled, false);
