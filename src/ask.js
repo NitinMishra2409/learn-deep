@@ -68,8 +68,9 @@ function conceptSlug(request) {
 }
 
 // An Animation: one NVIDIA model whatever ASK_PROVIDER is; a broken step script gets one retry.
+// Each refusal is logged (never the model's reply) so a Review can pick the next block to build.
 // Saved (ADR 0003) as data/animations/<Topic id or concept slug>.json and replayed unless regenerate is set.
-async function animateWith(root, animateKey, askFetch, req, res) {
+async function animateWith(root, animateKey, askFetch, now, req, res) {
   if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to animate' });
   if (!animateKey) return json(res, 200, { enabled: false });
   const { request, problemId = null, topicId = null, regenerate = false } = await readBody(req, { limit: 8192 });
@@ -100,6 +101,7 @@ async function animateWith(root, animateKey, askFetch, req, res) {
       if (err.code !== 'ENOENT') throw err;
     }
   }
+  let reason = 'failed-check';
   const messages = [{ role: 'system', content: ANIMATION_PROMPT }, { role: 'user', content: request }];
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let text;
@@ -110,7 +112,7 @@ async function animateWith(root, animateKey, askFetch, req, res) {
       throw new LearnerError(502, 'Animations are unavailable. Please try again.');
     }
     const script = parseStepScript(text);
-    if (typeof script?.block === 'string' && !knownBlock(script.block)) break;
+    if (typeof script?.block === 'string' && !knownBlock(script.block)) { reason = 'unknown-block'; break; }
     const problem = checkStepScript(script);
     if (!problem) {
       const animation = cleanStepScript(script);
@@ -119,6 +121,7 @@ async function animateWith(root, animateKey, askFetch, req, res) {
     }
     messages.push({ role: 'assistant', content: text }, { role: 'user', content: `That step script is broken: ${problem} Reply with the corrected JSON only.` });
   }
+  await writeJsonAtomic(join(root, 'data', 'animation-refusals', `${randomUUID()}.json`), { timestamp: now().toISOString(), request, problemId, reason });
   return json(res, 200, { enabled: true, animation: null, message: CANT_ANIMATE });
 }
 
@@ -171,7 +174,7 @@ export function createAsk(root, { now, askFetch = fetch }) {
   return async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/api/ask/transcribe') return transcribeWith(voice && voiceKey, askFetch, req, res);
-    if (url.pathname === '/api/ask/animate') return animateWith(root, animateKey, askFetch, req, res);
+    if (url.pathname === '/api/ask/animate') return animateWith(root, animateKey, askFetch, now, req, res);
     if (url.pathname !== '/api/ask') return false;
     if (req.method === 'GET') {
       return json(res, 200, { enabled, voice, animate: Boolean(animateKey), exchanges: await history(url.searchParams.get('problemId')) });
