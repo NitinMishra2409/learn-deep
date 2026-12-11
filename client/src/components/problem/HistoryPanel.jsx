@@ -4,7 +4,7 @@ import { addWrongPath, editWrongPathAt, useProblemContext } from '../../state/pr
 import { wrongPathLabels } from '../../lib/wrongPathLabels.js';
 import { AddWrongPathForm, AlternativeCard, WrongPathCard } from './cards.jsx';
 import { SectionHeading, formatDate } from './bits.jsx';
-import { RepoLink, attemptPhotoUrl } from './tools/shared.jsx';
+import { PhotoGallery, RepoLink } from './tools/shared.jsx';
 
 // Tutor Notes: what the tutor wrote on an Attempt during Review (questions and feedback).
 export function TutorNotes({ attempt }) {
@@ -95,13 +95,7 @@ function PastAttempt({ attempt, kind, fresh, light }) {
         {attempt.photos?.length > 0 && (
           <div>
             <h4 className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-fg-subtle">Photos of paper work</h4>
-            <div className="flex flex-wrap gap-2">
-              {attempt.photos.map((name) => (
-                <a key={name} href={attemptPhotoUrl(attempt, name)} target="_blank" rel="noopener noreferrer">
-                  <img src={attemptPhotoUrl(attempt, name)} alt={`Photo ${name}`} className="max-h-32 rounded border border-line" />
-                </a>
-              ))}
-            </div>
+            <PhotoGallery attempt={attempt} label="Paper work photos in this Attempt" />
           </div>
         )}
       </div>
