@@ -1,4 +1,6 @@
+import { api } from '../lib/api.js';
 import { createStore } from '../lib/store.js';
+import { refreshSession } from './sessionStore.js';
 
 // The task a running Light Session was given by POST /api/light. The server logs the
 // Session but only returns the task once, so it is remembered per Session id (also in
@@ -33,4 +35,14 @@ export function setDrawerOpen(drawerOpen) {
 export function clearLightTask() {
   try { sessionStorage.removeItem(KEY); } catch { /* ignore */ }
   lightStore.setState({ sessionId: null, task: null, drawerOpen: false });
+}
+
+// Starts a Light Session (POST /api/light), remembers its task and re-reads the Session so the
+// streak and Top Bar update. Resolves to the task; throws ApiError (409 = a Session is already
+// running). Used by the Today card and the Command Palette.
+export async function startLightSession() {
+  const { task, session } = await api.post('/api/light');
+  rememberLightTask(session.id, task, { open: task.kind === 'depth' });
+  await refreshSession();
+  return task;
 }

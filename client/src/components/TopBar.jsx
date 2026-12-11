@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { BookOpenCheck, MessageCircleQuestion, ChevronRight, Flame, Moon, Play, Square, Sun } from 'lucide-react';
-import { Badge, Button } from '../ui/index.jsx';
+import { BookOpenCheck, MessageCircleQuestion, ChevronRight, Flame, Moon, Play, Search, Square, Sun } from 'lucide-react';
+import { Badge, Button, Kbd } from '../ui/index.jsx';
 import { useCurrentCrumbs } from './crumbs.jsx';
 import { catalogStore } from '../state/catalogStore.js';
 import { dismissNotice, finishSession, sessionStore, startSession } from '../state/sessionStore.js';
@@ -10,6 +10,8 @@ import { useNow } from '../lib/useNow.js';
 import { targetMinutes, timerState } from '../lib/timer.js';
 import { themeStore, toggleTheme } from '../lib/theme.js';
 import { askStore, toggleAsk } from '../state/askStore.js';
+import { paletteStore, togglePalette } from '../state/paletteStore.js';
+import { MOD_KEY } from '../lib/platform.js';
 
 // The Persistent Global Top Bar. It lives in Shell, outside <Routes>, so it stays mounted
 // across every route change. To add a global action later (Ask drawer, Command Palette),
@@ -24,6 +26,7 @@ export function TopBar() {
         </Link>
         <Breadcrumbs />
         <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2" data-slot="actions">
+          <PaletteButton />
           <AskButton />
           <SessionControl />
           <StreakBadge />
@@ -53,6 +56,15 @@ function Breadcrumbs() {
         })}
       </ol>
     </nav>
+  );
+}
+
+function PaletteButton() {
+  const open = useStore(paletteStore, (s) => s.open);
+  return (
+    <Button size="sm" variant="outline" className="px-2 lg:px-2.5" onClick={togglePalette} aria-label="Command Palette" aria-haspopup="dialog" aria-expanded={open} aria-keyshortcuts="Control+K Meta+K" title={`Command Palette (${MOD_KEY}+K)`}>
+      <Search aria-hidden size={15} /> <span className="hidden lg:inline"><Kbd>{MOD_KEY}+K</Kbd></span>
+    </Button>
   );
 }
 

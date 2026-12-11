@@ -12,6 +12,7 @@ import { StatementPanel } from './StatementPanel.jsx';
 import { ToolsPanel } from './ToolsPanel.jsx';
 import { WorkspaceContext } from './workspaceContext.js';
 import { cx } from './bits.jsx';
+import { MOD_KEY } from '../../lib/platform.js';
 
 // The Adaptive Problem Workspace.
 //   >= 1024px  resizable two-pane split: Statement / Reference Solution / Past Attempts on the
@@ -21,8 +22,7 @@ import { cx } from './bits.jsx';
 // Both layouts render the same panels, so state lives in problemStore, not in the layout.
 const WIDE = '(min-width: 1024px)';
 const COLLAPSED_KEY = 'learn-deep:problem-collapsed';
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-export const MOD_KEY = isMac ? '⌘' : 'Ctrl';
+export { MOD_KEY };
 
 export function Workspace() {
   const wide = useMediaQuery(WIDE);
