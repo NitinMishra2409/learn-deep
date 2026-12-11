@@ -1,11 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LearnerError, listAttempts, writeJsonAtomic } from './learner.js';
 import { assertProblemUnlocked, loadProgress } from './progress.js';
 import { solutionMissing } from './solution.js';
 import { json, readBody, readRaw } from './http.js';
-import { ANIMATION_MODEL, ANIMATION_PROMPT, BLOCKS, checkStepScript, parseStepScript } from './animation.js';
+import { ANIMATION_MODEL, ANIMATION_PROMPT, checkStepScript, cleanStepScript, knownBlock, parseStepScript } from './animation.js';
 
 // Ignore inherited keys: Ask credentials come only from this root's .env.
 function configuration(root) {
@@ -58,34 +58,96 @@ async function transcribeWith(voiceKey, askFetch, req, res) {
   return json(res, 200, { enabled: true, transcript });
 }
 
+const validId = (id) => typeof id === 'string' && /^[\w-]+$/.test(id);
+
+// The guards Ask and Animations share: the Problem's Topic is unlocked and an open
+// Attempt has its First Idea. Hint-only while an Attempt is open or the Solution is locked.
+// An unknown attemptId gets its 404 before the First Idea 403.
+async function problemContext(root, problemId, attemptId = null) {
+  if (problemId === null) return { attempts: [], hintOnly: false };
+  const { topics, problems, tracks } = await loadProgress(root);
+  const problem = problems.get(problemId);
+  if (!problem) throw new LearnerError(404, 'No such Problem');
+  assertProblemUnlocked(problem, topics);
+  const attempts = await listAttempts(join(root, 'data'), problemId);
+  if (attemptId !== null && !attempts.some((a) => a.id === attemptId)) {
+    throw new LearnerError(404, 'No such Attempt on this Problem');
+  }
+  const openAttempt = attempts.find((a) => a.status === 'open');
+  if (openAttempt && !openAttempt.firstIdea?.trim()) {
+    throw new LearnerError(403, 'Write your First Idea first');
+  }
+  const topic = tracks.flatMap((t) => t.topics).find((t) => t.id === problem.topic);
+  return { problem, topic, attempts, openAttempt, hintOnly: Boolean(openAttempt) || solutionMissing(attempts).length > 0 };
+}
+
 const CANT_ANIMATE = "Can't animate this yet.";
 
+// A stable file name for a free-form request: "Animate Binary Search!" -> "binary-search".
+// Requests with no Latin letters or digits (e.g. Hindi voice input) fall back to a hash of the request.
+function conceptSlug(request) {
+  const slug = request.toLowerCase().replace(/^\s*animate\b/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).replace(/-$/, '');
+  return slug || `concept-${createHash('sha256').update(request.trim()).digest('hex').slice(0, 12)}`;
+}
+
 // An Animation: one NVIDIA model whatever ASK_PROVIDER is; a broken step script gets one retry.
-async function animateWith(animateKey, askFetch, req, res) {
+// Each refusal is logged (never the model's reply) so a Review can pick the next block to build.
+// Saved (ADR 0003) as data/animations/<Topic id or concept slug>[--<Problem id>].json and replayed unless regenerate is set.
+// Hint-only (as for Ask): the model gets the Problem's Topic, never its statement or input.
+async function animateWith(root, animateKey, askFetch, now, req, res) {
   if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to animate' });
   if (!animateKey) return json(res, 200, { enabled: false });
-  const { request } = await readBody(req, { limit: 8192 });
+  const { request, problemId = null, regenerate = false } = await readBody(req, { limit: 8192 });
   if (typeof request !== 'string' || !request.trim() || request.length > 2000) {
     throw new LearnerError(400, 'Say what to animate in 1–2000 characters');
   }
-  const messages = [{ role: 'system', content: ANIMATION_PROMPT }, { role: 'user', content: request }];
+  if ((problemId !== null && !validId(problemId)) || typeof regenerate !== 'boolean') {
+    throw new LearnerError(400, 'Use a valid Problem id');
+  }
+  const { problem: current, topic: problemTopic, hintOnly } = await problemContext(root, problemId);
+  // Keyed by what was asked: a Topic's id when the request names that Topic (by id or title), else the concept slug.
+  const slug = conceptSlug(request);
+  const { tracks } = await loadProgress(root);
+  const named = tracks.flatMap((t) => t.topics).find((t) => t.id === slug || conceptSlug(t.title) === slug);
+  const key = named?.id ?? slug;
+  // A solved Problem's Animation may show its input, so it never shares the file that hint-only requests replay.
+  const name = current && !hintOnly ? `${key}--${problemId}` : key;
+  const file = join(root, 'data', 'animations', `${name}.json`);
+  if (!regenerate) {
+    try {
+      return json(res, 200, { enabled: true, animation: JSON.parse(await readFile(file, 'utf8')) });
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
+  }
+  let reason = 'failed-check';
+  const system = ANIMATION_PROMPT + (!current ? ''
+    : hintOnly ? `\n\nThe learner is working on a Problem in the Topic "${problemTopic?.title ?? current.topic}" and has not solved it yet. Animate the Topic's idea on a generic example of your own; never use the Problem's input.`
+      : `\n\nThe learner has solved this Problem, so you may use the Problem's own input.\nProblem: ${current.title}\n${current.statement}`);
+  const messages = [{ role: 'system', content: system }, { role: 'user', content: request }];
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let text;
     try {
-      text = await callProvider(askFetch, 'nvidia', animateKey, messages, { body: { model: ANIMATION_MODEL }, timeout: 60000 });
+      text = await callProvider(askFetch, 'nvidia', animateKey, messages, {
+        // JSON mode: the model otherwise writes broken JSON for deeply nested blocks (stack).
+        body: { model: ANIMATION_MODEL, response_format: { type: 'json_object' } },
+        timeout: 60000,
+      });
     } catch {
       // Provider errors may contain credentials; never forward or log them.
       throw new LearnerError(502, 'Animations are unavailable. Please try again.');
     }
     const script = parseStepScript(text);
-    if (typeof script?.block === 'string' && !BLOCKS.has(script.block)) break;
-    const problem = checkStepScript(script);
-    if (!problem) {
-      const steps = script.steps.map(({ array, pointers, highlight, caption }) => ({ array, pointers, highlight, caption }));
-      return json(res, 200, { enabled: true, animation: { title: script.title, block: script.block, steps } });
+    if (typeof script?.block === 'string' && !knownBlock(script.block)) { reason = 'unknown-block'; break; }
+    const broken = checkStepScript(script);
+    if (!broken) {
+      const animation = cleanStepScript(script);
+      await writeJsonAtomic(file, animation);
+      return json(res, 200, { enabled: true, animation });
     }
-    messages.push({ role: 'assistant', content: text }, { role: 'user', content: `That step script is broken: ${problem} Reply with the corrected JSON only.` });
+    messages.push({ role: 'assistant', content: text }, { role: 'user', content: `That step script is broken: ${broken} Reply with the corrected JSON only.` });
   }
+  await writeJsonAtomic(join(root, 'data', 'animation-refusals', `${randomUUID()}.json`), { timestamp: now().toISOString(), request, problemId, reason });
   return json(res, 200, { enabled: true, animation: null, message: CANT_ANIMATE });
 }
 
@@ -138,7 +200,7 @@ export function createAsk(root, { now, askFetch = fetch }) {
   return async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/api/ask/transcribe') return transcribeWith(voice && voiceKey, askFetch, req, res);
-    if (url.pathname === '/api/ask/animate') return animateWith(animateKey, askFetch, req, res);
+    if (url.pathname === '/api/ask/animate') return animateWith(root, animateKey, askFetch, now, req, res);
     if (url.pathname !== '/api/ask') return false;
     if (req.method === 'GET') {
       return json(res, 200, { enabled, voice, animate: Boolean(animateKey), exchanges: await history(url.searchParams.get('problemId')) });
@@ -150,28 +212,11 @@ export function createAsk(root, { now, askFetch = fetch }) {
     if (typeof question !== 'string' || !question.trim() || question.length > 8000) {
       throw new LearnerError(400, 'Question must be 1–8000 characters of text');
     }
-    const validId = (id) => typeof id === 'string' && /^[\w-]+$/.test(id);
     if ((problemId !== null && !validId(problemId)) || (attemptId !== null && (!validId(attemptId) || !problemId))) {
       throw new LearnerError(400, 'Use a valid Problem and Attempt id');
     }
-    let problem;
-    let attempts = [];
-    if (problemId !== null) {
-      const { topics, problems } = await loadProgress(root);
-      problem = problems.get(problemId);
-      if (!problem) throw new LearnerError(404, 'No such Problem');
-      assertProblemUnlocked(problem, topics);
-      attempts = await listAttempts(join(root, 'data'), problemId);
-    }
-    if (attemptId !== null && !attempts.some((a) => a.id === attemptId)) {
-      throw new LearnerError(404, 'No such Attempt on this Problem');
-    }
-    const openAttempt = attempts.find((a) => a.status === 'open');
-    if (openAttempt && !openAttempt.firstIdea?.trim()) {
-      throw new LearnerError(403, 'Write your First Idea first');
-    }
+    const { problem, openAttempt, hintOnly } = await problemContext(root, problemId, attemptId);
     const attemptOpen = Boolean(openAttempt);
-    const hintOnly = attemptOpen || (problem && solutionMissing(attempts).length > 0);
     const activeId = openAttempt?.id ?? attemptId;
     const system = 'You are a helpful learning tutor.'
       + (hintOnly ? ' Give hints and guiding questions only; never provide solutions or code.' : ' You may give full answers, solutions and code.')

@@ -189,6 +189,14 @@ test('invalid Ask input and unknown Attempts are rejected before any provider ca
   assert.deepEqual((await app.getJson('/api/ask')).exchanges, []);
 });
 
+test('an unknown Attempt gets 404 before the First Idea guard', async (t) => {
+  const app = await startServer({ ...withKey(), askFetch: () => assert.fail('No provider call') });
+  t.after(app.close);
+  await app.post('/api/problems/right-triangle/attempts');
+  const res = await app.post('/api/ask', { question: 'Hi', problemId: 'right-triangle', attemptId: 'missing' });
+  assert.equal(res.status, 404);
+});
+
 test('provider failures return a safe error without exposing credentials or saving an answer', async (t) => {
   for (const askFetch of [
     async () => { throw new Error('test-only-sarvam-key network failure'); },
@@ -305,6 +313,7 @@ test('Animations call NVIDIA laguna-xs whatever the Ask provider, and return a c
     assert.equal(calls[0].url, 'https://integrate.api.nvidia.com/v1/chat/completions');
     assert.equal(calls[0].headers.Authorization, 'Bearer test-only-nvidia-key');
     assert.equal(calls[0].body.model, 'poolside/laguna-xs-2.1');
+    assert.deepEqual(calls[0].body.response_format, { type: 'json_object' });
     assert.match(calls[0].body.messages[0].content, /"block": "array"/);
     assert.equal(calls[0].body.messages.at(-1).content, 'animate binary search');
   }
@@ -325,7 +334,10 @@ test('a broken step script is retried once, then the answer is "can\'t animate t
   outOfRange.steps[1].highlight = [5];
   const changedArray = structuredClone(binarySearch);
   changedArray.steps[1].array = [1, 3, 5, 7, 8];
-  for (const broken of ['not json at all', { ...binarySearch, block: [1, 3, 5] }, wrongMid, outOfRange, changedArray, { ...binarySearch, steps: [] }]) {
+  // The prompt asks for 3 to 12 numbers; the check holds the model to it.
+  const sized = (array) => ({ ...binarySearch, steps: [{ array, pointers: {}, highlight: [], caption: 'x' }] });
+  for (const broken of ['not json at all', { ...binarySearch, block: [1, 3, 5] }, wrongMid, outOfRange, changedArray, { ...binarySearch, steps: [] },
+    sized([1, 2]), sized(Array.from({ length: 13 }, (_, i) => i))]) {
     const { calls, options } = animateWith([broken]);
     const app = await startServer(options);
     t.after(app.close);
@@ -368,4 +380,14 @@ test('Animation input is checked and provider failures stay hidden', async (t) =
     assert.equal(res.status, 502);
     assert.deepEqual(await res.json(), { error: 'Animations are unavailable. Please try again.' });
   }
+});
+
+test('a reply that is not valid JSON is retried with a message saying what to fix', async (t) => {
+  const { calls, options } = animateWith(['{"title": "x", "vars": {"count": undefined}', binarySearch]);
+  const app = await startServer(options);
+  t.after(app.close);
+  const res = await app.post('/api/ask/animate', { request: 'animate binary search' });
+  assert.equal((await res.json()).animation.title, binarySearch.title);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].body.messages.at(-1).content, /not valid JSON.*null instead of undefined/);
 });

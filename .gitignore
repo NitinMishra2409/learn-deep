@@ -8,7 +8,7 @@ build/
 # Throwaway Dev Tools practice folders
 practice/
 
-node_modules/
+node_modules
 .DS_Store
 
 # Agent worktrees
