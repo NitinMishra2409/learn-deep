@@ -42,3 +42,10 @@ A Topic where the learner failed a Fresh Problem. Signals the skill was never re
 
 ## Review
 A session with Claude Code (weekly, or earlier on demand) in which the tutor reads all new Attempts, questions Wrong Paths, records Skill Gaps, decides Breadth/Depth Checks, and prepares the next **Batch** of Problems (about one week per Track).
+
+## Tutor Notes
+Written feedback, probing questions, and Check decisions left by the tutor on an Attempt during a Review. When essential follow-up questions remain open, the Attempt stays unreviewed until the learner addresses them.
+
+## Batch
+About one week of new Problems per Track, prepared by the tutor during a Review and sized to the Track's weekly Session rhythm.
+_Avoid_: assignment, homework, sprint
