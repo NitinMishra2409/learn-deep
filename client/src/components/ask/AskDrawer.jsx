@@ -152,7 +152,7 @@ function DrawerBody() {
         {animating ? (
           <div aria-live="polite" className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-3">
             {state.pending ? <p className="text-sm text-fg-muted">Animating “{state.pending}”…</p>
-              : state.animation?.steps ? <AnimationPlayer animation={state.animation} />
+              : state.animation?.steps ? <AnimationPlayer animation={state.animation} onRegenerate={() => sendAnimate(key, state.animationRequest, { regenerate: true })} />
                 : state.animation ? <p className="text-sm">{state.animation.message} Try a concept that works on an array, like binary search or two pointers.</p>
                   : <p className="text-sm text-fg-muted">Ask for an Animation, for example “animate binary search”. It plays the idea step by step on a small example.</p>}
           </div>
